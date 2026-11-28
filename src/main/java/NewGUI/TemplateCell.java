@@ -14,7 +14,7 @@ import java.util.function.Supplier;
 
 public class TemplateCell extends TableCell<ConfigEntry, String> {
 
-  private final TextField textField = new TextField();
+  private TextField textField = new TextField();
   private final Button browseBtn = new Button("...");
   private final HBox box = new HBox(5, textField, browseBtn);
 
@@ -33,10 +33,13 @@ public class TemplateCell extends TableCell<ConfigEntry, String> {
       }
     });
 
-    browseBtn.setOnAction(e -> kiesBestand());
+    browseBtn.setOnAction(e -> {
+      textField.setText(kiesBestand());
+      textField = new TextField(textField.getText());
+    });
   }
 
-  private void kiesBestand() {
+  private String kiesBestand() {
     FileChooser fc = new FileChooser();
     fc.setTitle("Kies Velocity template");
     fc.getExtensionFilters().addAll(
@@ -71,7 +74,7 @@ public class TemplateCell extends TableCell<ConfigEntry, String> {
     File gekozen = fc
         .showOpenDialog(getScene() == null ? null : getScene().getWindow());
     if (gekozen == null) {
-      return;
+      return "";
     }
 
     // Waarschuwing als buiten de templates-map gekozen
@@ -87,13 +90,15 @@ public class TemplateCell extends TableCell<ConfigEntry, String> {
         a.setHeaderText(null);
         if (a.showAndWait().orElse(
             javafx.scene.control.ButtonType.NO) != javafx.scene.control.ButtonType.YES) {
-          return;
+          return "";
         }
       }
     }
 
+    String l_gekozen = gekozen.getAbsolutePath();
     // Volledig pad opslaan
-    commitEdit(gekozen.getAbsolutePath());
+    commitEdit(l_gekozen);
+    return l_gekozen;
   }
 
   @Override

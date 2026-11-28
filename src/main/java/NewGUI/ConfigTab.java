@@ -32,10 +32,10 @@ public class ConfigTab {
 
   public Node bouwInhoud() {
     // === Paden ===
-    GridPane inputGrid = new GridPane();
-    inputGrid.setHgap(10);
-    inputGrid.setVgap(10);
-    inputGrid.setPadding(new Insets(10));
+    // GridPane inputGrid = new GridPane();
+//    inputGrid.setHgap(10);
+//    inputGrid.setVgap(10);
+//    inputGrid.setPadding(new Insets(10));
 
     TextField excelField = new TextField();
     excelField.textProperty().bindBidirectional(state.excelBestandProperty());
@@ -86,17 +86,17 @@ public class ConfigTab {
     HBox outputBox = new HBox(5, outputDirField, outputBtn);
     HBox.setHgrow(outputDirField, Priority.ALWAYS);
 
-    inputGrid.add(new Label("Excel bestand:"), 0, 0);
-    inputGrid.add(excelBox, 1, 0);
-    inputGrid.add(new Label("Templates map:"), 0, 1);
-    inputGrid.add(templateBox, 1, 1);
-    inputGrid.add(new Label("Output map:"), 0, 2);
-    inputGrid.add(outputBox, 1, 2);
+    // inputGrid.add(new Label("Excel bestand:"), 0, 0);
+    // inputGrid.add(excelBox, 1, 0);
+    // inputGrid.add(new Label("Templates map:"), 0, 1);
+    // inputGrid.add(templateBox, 1, 1);
+    // inputGrid.add(new Label("Output map:"), 0, 2);
+    // inputGrid.add(outputBox, 1, 2);
 
     ColumnConstraints cc0 = new ColumnConstraints();
     ColumnConstraints cc1 = new ColumnConstraints();
     cc1.setHgrow(Priority.ALWAYS);
-    inputGrid.getColumnConstraints().addAll(cc0, cc1);
+//    inputGrid.getColumnConstraints().addAll(cc0, cc1);
 
     // === Tabel ===
     TableView<ConfigEntry> table = new TableView<>(state.getRegels());
@@ -196,7 +196,7 @@ public class ConfigTab {
 
     // === Layout ===
     VBox root = new VBox(10, new Label("Instellingen en configuratie:"),
-        inputGrid, new Separator(),
+        // inputGrid, new Separator(),
         new Label("Configuratie (template → output):"), tabelKnoppen, table);
     root.setPadding(new Insets(10));
     VBox.setVgrow(table, Priority.ALWAYS);
