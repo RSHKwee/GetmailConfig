@@ -6,6 +6,7 @@ import java.util.function.IntConsumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import javafx.collections.ListChangeListener;
 import javafx.concurrent.Task;
 import javafx.geometry.Insets;
 
@@ -14,6 +15,8 @@ import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
+import javafx.scene.control.MenuButton;
+import javafx.scene.control.MenuItem;
 import javafx.scene.control.ProgressBar;
 import javafx.scene.control.Separator;
 import javafx.scene.control.TextArea;
@@ -148,12 +151,39 @@ public class ContextTab {
             .setDisable(!(m_templateFile != null && m_excelFile != null));
       }
     });
+
+    ListViewMenuButton<ConfigEntry> dropDown = new ListViewMenuButton<ConfigEntry>(
+        templateList, ConfigEntry::getName);
+    this.templateList.getItems()
+        .addListener((ListChangeListener<ConfigEntry>) change -> {
+          rebuildMenu(dropDown, templateList);
+        });
+
+    dropDown.selectedItemProperty().addListener((obs, oud, nieuw) -> {
+      if (nieuw != null) {
+        m_templateFile = new File(nieuw.getTemplate());
+        templatePath.setText(m_templateFile.getAbsolutePath());
+        m_param.set_TemplateFile(nieuw.getTemplate());
+        m_param.save();
+        outputButton
+            .setDisable(!(m_templateFile != null && m_excelFile != null));
+        boolean bestand = nieuw.isEenBestand();
+        if (bestand) {
+
+        } else {
+
+        }
+      }
+    });
+
     outputButton.setOnAction(e -> onGenerateClicked(owner));
 
     VBox content = new VBox(15, excelLabel, excelButton, excelPath,
-        templateLabel, templateButton, templatePath, new Separator(),
-        outputLabel, new HBox(15, outputButton, cancelButton), statusRow);
+        templateLabel, new HBox(15, templateButton, dropDown), templatePath,
+        new Separator(), outputLabel, new HBox(15, outputButton, cancelButton),
+        statusRow);
     content.setPadding(new Insets(15));
+
 //    VBox.setVgrow(logArea, Priority.ALWAYS);
 
     // Initiele waarden tonen indien reeds bekend.
@@ -306,4 +336,16 @@ public class ContextTab {
     alert.showAndWait();
   }
 
+  private void rebuildMenu(MenuButton button, ListView<ConfigEntry> listView) {
+    button.getItems().clear();
+    for (ConfigEntry entry : listView.getItems()) {
+      System.out.println("MenuItem gekozen: " + entry);
+      MenuItem mi = new MenuItem(entry.toString());
+      mi.setOnAction(e -> {
+        listView.getSelectionModel().select(entry);
+        listView.scrollTo(entry);
+      });
+      button.getItems().add(mi);
+    }
+  }
 }

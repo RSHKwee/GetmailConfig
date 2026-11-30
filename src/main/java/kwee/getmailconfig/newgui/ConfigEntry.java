@@ -5,6 +5,8 @@ import java.io.File;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import javafx.beans.property.*;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 
 public class ConfigEntry {
 
@@ -46,6 +48,13 @@ public class ConfigEntry {
 
   public String getOutput() {
     return output.get();
+  }
+
+  @JsonIgnore
+  public String getName() {
+    String pad = getTemplate();
+    String filenaam = Paths.get(pad).getFileName().toString();
+    return filenaam;
   }
 
   public void setOutput(String v) {
@@ -107,5 +116,10 @@ public class ConfigEntry {
   @JsonProperty("eenBestand")
   private void jsonEenBestand(boolean v) {
     eenBestand.set(v);
+  }
+
+  @Override
+  public String toString() {
+    return getName(); // of: return het pad / de filenaam
   }
 }

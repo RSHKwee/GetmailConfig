@@ -31,10 +31,10 @@ public class ConfigTab {
 
   public Node bouwInhoud() {
     // === Paden ===
-    // GridPane inputGrid = new GridPane();
-//    inputGrid.setHgap(10);
-//    inputGrid.setVgap(10);
-//    inputGrid.setPadding(new Insets(10));
+    GridPane inputGrid = new GridPane();
+    inputGrid.setHgap(10);
+    inputGrid.setVgap(10);
+    inputGrid.setPadding(new Insets(10));
     /*
      * @formatter:off  
     TextField excelField = new TextField();
@@ -89,8 +89,8 @@ public class ConfigTab {
 
     // inputGrid.add(new Label("Excel bestand:"), 0, 0);
     // inputGrid.add(excelBox, 1, 0);
-    // inputGrid.add(new Label("Templates map:"), 0, 1);
-    // inputGrid.add(templateBox, 1, 1);
+    inputGrid.add(new Label("Templates map:"), 0, 1);
+    inputGrid.add(templateBox, 1, 1);
     // inputGrid.add(new Label("Output map:"), 0, 2);
     // inputGrid.add(outputBox, 1, 2);
 
@@ -197,7 +197,7 @@ public class ConfigTab {
 
     // === Layout ===
     VBox root = new VBox(10, new Label("Instellingen en configuratie:"),
-        // inputGrid, new Separator(),
+        inputGrid, new Separator(),
         new Label("Configuratie (template → output):"), table, tabelKnoppen);
     root.setPadding(new Insets(10));
     VBox.setVgrow(table, Priority.ALWAYS);
