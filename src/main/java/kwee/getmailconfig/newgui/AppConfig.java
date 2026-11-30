@@ -1,4 +1,4 @@
-package NewGUI;
+package kwee.getmailconfig.newgui;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 

@@ -1,4 +1,4 @@
-package NewGUI;
+package kwee.getmailconfig.newgui;
 
 import javafx.collections.ObservableList;
 import javafx.geometry.Insets;

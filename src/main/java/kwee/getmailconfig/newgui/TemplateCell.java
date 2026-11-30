@@ -1,4 +1,4 @@
-package NewGUI;
+package kwee.getmailconfig.newgui;
 
 import javafx.geometry.Pos;
 import javafx.scene.control.Alert;
@@ -35,7 +35,6 @@ public class TemplateCell extends TableCell<ConfigEntry, String> {
 
     browseBtn.setOnAction(e -> {
       textField.setText(kiesBestand());
-      textField = new TextField(textField.getText());
     });
   }
 
@@ -78,6 +77,8 @@ public class TemplateCell extends TableCell<ConfigEntry, String> {
     }
 
     // Waarschuwing als buiten de templates-map gekozen
+    /*
+     * @formatter:off
     String map = templatesMapSupplier.get();
     if (map != null && !map.isBlank()) {
       File mapDir = new File(map);
@@ -94,11 +95,20 @@ public class TemplateCell extends TableCell<ConfigEntry, String> {
         }
       }
     }
+     * @formatter:on
+     */
+    // In TemplateCell, vervang:
+    commitEdit(gekozen.getAbsolutePath());
 
-    String l_gekozen = gekozen.getAbsolutePath();
-    // Volledig pad opslaan
-    commitEdit(l_gekozen);
-    return l_gekozen;
+    // Door:
+    ConfigEntry rij = getTableRow() == null ? null : getTableRow().getItem();
+    if (rij != null) {
+      rij.setTemplate(gekozen.getAbsolutePath());
+    } else {
+      // fallback als de cel niet aan een rij gekoppeld is
+      commitEdit(gekozen.getAbsolutePath());
+    }
+    return gekozen.getAbsolutePath();
   }
 
   @Override

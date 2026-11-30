@@ -1,4 +1,4 @@
-package NewGUI;
+package kwee.getmailconfig.newgui;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;

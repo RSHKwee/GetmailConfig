@@ -14,21 +14,14 @@ import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 
 import java.util.ArrayList;
-import java.util.Date;
-import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import java.awt.Desktop;
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.StringWriter;
-import java.nio.charset.StandardCharsets;
 
-import kwee.getmailconfig.main.CliRunner;
 import kwee.getmailconfig.main.Main;
 import kwee.getmailconfig.main.UserSetting;
 import kwee.getmailconfig.library.MessageConstants;
@@ -40,11 +33,6 @@ import kwee.library.FX.ShowPreferences;
 import kwee.logger.LoggerPrintErrStream;
 import kwee.logger.LoggerPrintOutStream;
 import kwee.logger.MyLogger;
-
-import org.apache.velocity.Template;
-import org.apache.velocity.VelocityContext;
-import org.apache.velocity.app.VelocityEngine;
-import org.apache.velocity.runtime.RuntimeConstants;
 
 public class GuiLayout extends Application {
   private static final Logger LOGGER = MyLogger.getLogger();
@@ -116,7 +104,8 @@ public class GuiLayout extends Application {
     // Eén TextArea voor zowel logger-output als eigen log(...)-berichten.
     logArea = new TextArea();
     logArea.setEditable(false);
-    logArea.setPrefHeight(200);
+    logArea.setPrefHeight(350);
+    VBox.setVgrow(logArea, Priority.ALWAYS);
 
     // Logger setup + JavaFX handler op dezelfde TextArea
     try {
@@ -209,12 +198,11 @@ public class GuiLayout extends Application {
 
     outputButton.setOnAction(e -> onGenerateClicked(primaryStage));
 
-    VBox content = new VBox(10, excelLabel, excelButton, excelPath,
+    VBox content = new VBox(15, excelLabel, excelButton, excelPath,
         templateLabel, templateButton, templatePath, new Separator(),
-        outputLabel, new HBox(10, outputButton, cancelButton), statusRow,
-        new Label("Log:"), logArea);
+        outputLabel, new HBox(15, outputButton, cancelButton), statusRow);
     content.setPadding(new Insets(15));
-    VBox.setVgrow(logArea, Priority.ALWAYS);
+//    VBox.setVgrow(logArea, Priority.ALWAYS);
 
     // Initiele waarden tonen indien reeds bekend.
     if (m_excelFile != null && m_excelFile.exists()) {
@@ -229,6 +217,7 @@ public class GuiLayout extends Application {
     BorderPane root = new BorderPane();
     root.setTop(menubar);
     root.setCenter(content);
+    root.setBottom(logArea);
     Scene scene = new Scene(root, 720, 650);
 
     primaryStage.setScene(scene);

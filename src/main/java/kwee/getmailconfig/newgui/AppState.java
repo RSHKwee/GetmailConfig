@@ -1,4 +1,4 @@
-package NewGUI;
+package kwee.getmailconfig.newgui;
 
 import javafx.beans.property.SimpleStringProperty;
 import javafx.beans.property.StringProperty;

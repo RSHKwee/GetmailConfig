@@ -1,4 +1,4 @@
-package NewGUI;
+package kwee.getmailconfig.newgui;
 
 import javafx.geometry.Insets;
 import javafx.scene.Node;
@@ -7,11 +7,10 @@ import javafx.scene.control.cell.CheckBoxTableCell;
 import javafx.scene.control.cell.TextFieldTableCell;
 import javafx.scene.layout.*;
 import javafx.stage.DirectoryChooser;
-import javafx.stage.FileChooser;
+// import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 
 import java.io.File;
-import java.util.function.Consumer;
 
 public class ConfigTab {
 
@@ -36,7 +35,8 @@ public class ConfigTab {
 //    inputGrid.setHgap(10);
 //    inputGrid.setVgap(10);
 //    inputGrid.setPadding(new Insets(10));
-
+    /*
+     * @formatter:off  
     TextField excelField = new TextField();
     excelField.textProperty().bindBidirectional(state.excelBestandProperty());
     Button excelBtn = new Button("...");
@@ -53,7 +53,8 @@ public class ConfigTab {
     });
     HBox excelBox = new HBox(5, excelField, excelBtn);
     HBox.setHgrow(excelField, Priority.ALWAYS);
-
+     * @formatter:on
+     */
     TextField templateDirField = new TextField();
     templateDirField.textProperty()
         .bindBidirectional(state.templatesMapProperty());
@@ -72,19 +73,19 @@ public class ConfigTab {
     HBox templateBox = new HBox(5, templateDirField, templateBtn);
     HBox.setHgrow(templateDirField, Priority.ALWAYS);
 
-    TextField outputDirField = new TextField();
-    outputDirField.textProperty().bindBidirectional(state.outputMapProperty());
-    Button outputBtn = new Button("...");
-    outputBtn.setOnAction(e -> {
-      DirectoryChooser dc = new DirectoryChooser();
-      dc.setTitle("Kies output map");
-      File f = dc.showDialog(owner);
-      if (f != null) {
-        state.setOutputMap(f.getAbsolutePath());
-      }
-    });
-    HBox outputBox = new HBox(5, outputDirField, outputBtn);
-    HBox.setHgrow(outputDirField, Priority.ALWAYS);
+    // TextField outputDirField = new TextField();
+    // outputDirField.textProperty().bindBidirectional(state.outputMapProperty());
+    // Button outputBtn = new Button("...");
+    // outputBtn.setOnAction(e -> {
+    // DirectoryChooser dc = new DirectoryChooser();
+    // dc.setTitle("Kies output map");
+    // File f = dc.showDialog(owner);
+    // if (f != null) {
+    // state.setOutputMap(f.getAbsolutePath());
+    // }
+    // });
+    // HBox outputBox = new HBox(5, outputDirField, outputBtn);
+    // HBox.setHgrow(outputDirField, Priority.ALWAYS);
 
     // inputGrid.add(new Label("Excel bestand:"), 0, 0);
     // inputGrid.add(excelBox, 1, 0);
@@ -197,7 +198,7 @@ public class ConfigTab {
     // === Layout ===
     VBox root = new VBox(10, new Label("Instellingen en configuratie:"),
         // inputGrid, new Separator(),
-        new Label("Configuratie (template → output):"), tabelKnoppen, table);
+        new Label("Configuratie (template → output):"), table, tabelKnoppen);
     root.setPadding(new Insets(10));
     VBox.setVgrow(table, Priority.ALWAYS);
     return root;

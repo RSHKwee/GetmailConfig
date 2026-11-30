@@ -1,4 +1,4 @@
-package NewGUI;
+package kwee.getmailconfig.newgui;
 
 import javafx.collections.ObservableList;
 import javafx.geometry.Insets;
@@ -6,7 +6,6 @@ import javafx.scene.Node;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
 import javafx.stage.Stage;
-import javafx.util.StringConverter;
 
 import java.io.File;
 import java.util.function.IntConsumer;
@@ -22,6 +21,9 @@ public class VerwerkingTab {
   private final TextField gekozenOutputField = new TextField();
   private final Label gekozenTemplateLabel = new Label("(geen selectie)");
 
+  /** Voorkomt feedback-loop tussen veld en model. */
+  private boolean updatingFromModel = false;
+
   public VerwerkingTab(AppState state, Stage owner, IntConsumer onVerwerking,
       Runnable onTemplatesMapChanged) {
     this.state = state;
@@ -32,30 +34,53 @@ public class VerwerkingTab {
   }
 
   public Node bouwInhoud() {
-    // Cell factory
+    // Cell factory: toon bestandsnaam + output + richting
     templateList.setCellFactory(lv -> new ListCell<>() {
       @Override
       protected void updateItem(ConfigEntry ce, boolean empty) {
         super.updateItem(ce, empty);
         if (empty || ce == null) {
           setText(null);
+          setTooltip(null);
         } else {
-          String naam = new File(ce.getTemplate()).getName();
+          String naam = ce.getTemplate() == null || ce.getTemplate().isBlank()
+              ? "(geen template)"
+              : new File(ce.getTemplate()).getName();
           String richting = ce.isEenBestand() ? "één bestand" : "per rij";
           setText(naam + "  →  " + ce.getOutput() + "  (" + richting + ")");
-          setTooltip(new javafx.scene.control.Tooltip(ce.getTemplate()));
+          setTooltip(new Tooltip(ce.getTemplate()));
         }
       }
     });
+
+    // Selectie → velden vullen
     templateList.getSelectionModel().selectedItemProperty()
         .addListener((obs, oud, nieuw) -> toonGekozenTemplate(nieuw));
 
-    // Ververs de lijst-cellen als de tabel in de andere tab wijzigt
-    // (JavaFX ListView luistert standaard niet naar property-wijzigingen
-    // binnen items; forceer een refresh via een listener op de lijst.)
-    state.getRegels().addListener(
-        (javafx.collections.ListChangeListener<ConfigEntry>) c -> templateList
-            .refresh());
+    // Ververs de lijst-cellen als regels wijzigen in de andere tab
+    state.getRegels().forEach(this::koppelModelListeners);
+    state.getRegels()
+        .addListener((javafx.collections.ListChangeListener<ConfigEntry>) c -> {
+          while (c.next()) {
+            if (c.wasAdded()) {
+              for (ConfigEntry ce : c.getAddedSubList()) {
+                koppelModelListeners(ce);
+              }
+            }
+          }
+          templateList.refresh();
+        });
+
+    // Output-veld → schrijf terug naar geselecteerde regel
+    gekozenOutputField.textProperty().addListener((obs, oud, nieuw) -> {
+      if (updatingFromModel) {
+        return;
+      }
+      ConfigEntry ce = templateList.getSelectionModel().getSelectedItem();
+      if (ce != null) {
+        ce.setOutput(nieuw == null ? "" : nieuw);
+      }
+    });
 
     VBox templateBox = new VBox(5,
         new Label("Kies een template uit de configuratie:"), templateList,
@@ -91,25 +116,56 @@ public class VerwerkingTab {
   }
 
   private void toonGekozenTemplate(ConfigEntry ce) {
-    if (ce == null) {
-      gekozenTemplateLabel.setText("(geen selectie)");
-      gekozenOutputField.clear();
-      return;
+    updatingFromModel = true;
+    try {
+      if (ce == null) {
+        gekozenTemplateLabel.setText("(geen selectie)");
+        gekozenOutputField.clear();
+        return;
+      }
+      gekozenTemplateLabel
+          .setText(ce.getTemplate() == null || ce.getTemplate().isBlank()
+              ? "(geen template)"
+              : ce.getTemplate());
+
+      String output = ce.getOutput();
+      if (output == null || output.isBlank()) {
+        output = ConfigEntry.defaultOutputVoor(ce.getTemplate());
+        // Meteen in het model vastleggen zodat het ook in config.json komt
+        ce.setOutput(output);
+      }
+      gekozenOutputField.setText(output);
+    } finally {
+      updatingFromModel = false;
     }
-    gekozenTemplateLabel.setText(ce.getTemplate());
-    String output = ce.getOutput();
-    if (output == null || output.isBlank()) {
-      output = ConfigEntry.defaultOutputVoor(ce.getTemplate());
-    }
-    gekozenOutputField.setText(output);
   }
 
-  /** Wordt door de hoofdapp aangeroepen na het inlezen van de templates-map. */
+  /**
+   * Zorg dat de lijst-cel ververst als de properties van een regel wijzigen.
+   */
+  private void koppelModelListeners(ConfigEntry ce) {
+    ce.templateProperty().addListener((o, a, b) -> templateList.refresh());
+    ce.outputProperty().addListener((o, a, b) -> {
+      templateList.refresh();
+      // Als dit de geselecteerde regel is: veld bijwerken
+      if (ce == templateList.getSelectionModel().getSelectedItem()) {
+        updatingFromModel = true;
+        try {
+          if (!gekozenOutputField.getText().equals(b == null ? "" : b)) {
+            gekozenOutputField.setText(b == null ? "" : b);
+          }
+        } finally {
+          updatingFromModel = false;
+        }
+      }
+    });
+    ce.eenBestandProperty().addListener((o, a, b) -> templateList.refresh());
+  }
+
   public void ververs() {
     templateList.refresh();
   }
 
-  // Handig voor de hoofdapp om de gekozen waarden op te halen
   public ConfigEntry getGekozenTemplate() {
     return templateList.getSelectionModel().getSelectedItem();
   }
