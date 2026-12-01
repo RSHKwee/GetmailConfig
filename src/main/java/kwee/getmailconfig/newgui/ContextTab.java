@@ -33,15 +33,11 @@ import kwee.library.FileUtils;
 import kwee.logger.MyLogger;
 
 public class ContextTab {
-
   public static UserSetting m_param = new UserSetting();
-
   private static final Logger LOGGER = MyLogger.getLogger();
 
   private AppState state;
   private Stage owner;
-  private IntConsumer onVerwerking;
-  private Runnable onTemplatesMapChanged;
   private ListView<ConfigEntry> templateList;
 
   private File m_templateFile = null;
@@ -49,9 +45,9 @@ public class ContextTab {
   private File m_outputFile = null;
 
   // UI-elementen
-  private TextArea logArea;
   private Label statusLabel;
   private CheckBox checkIn1BestandBox;
+  private Label outputLabel;
 
   // Task-state
   private Task<String> currentTask = null;
@@ -63,7 +59,6 @@ public class ContextTab {
       Runnable onTemplatesMapChanged) {
     this.state = state;
     this.owner = owner;
-    this.onTemplatesMapChanged = onTemplatesMapChanged;
     this.templateList = new ListView<>(state.getRegels());
   }
 
@@ -90,7 +85,7 @@ public class ContextTab {
     Button excelButton = new Button("Kies Excel bestand (.xlsx/.xls)");
     Label excelPath = new Label("Geen bestand gekozen");
 
-    Label outputLabel = new Label("Output bestand:");
+    outputLabel = new Label("Output bestand:");
     outputButton = new Button("Genereer en opslaan als...");
     outputButton.setDisable(true);
 
@@ -169,6 +164,10 @@ public class ContextTab {
         m_param.save();
         outputButton
             .setDisable(!(m_templateFile != null && m_excelFile != null));
+        m_outputFile = new File(nieuw.getOutput());
+        outputLabel
+            .setText("Output bestand: " + m_outputFile.getAbsolutePath());
+
         boolean bestand = nieuw.isEenBestand();
         if (bestand) {
           checkIn1BestandBox.setSelected(true);
@@ -214,6 +213,7 @@ public class ContextTab {
     } else if (m_templateFile.getParentFile() != null) {
       saver.setInitialDirectory(m_templateFile.getParentFile());
     }
+    outputLabel.setText("Output bestand: " + m_outputFile.getAbsolutePath());
     saver.getExtensionFilters()
         .add(new FileChooser.ExtensionFilter("Tekstbestand", "*.txt", "*.*"));
     saver.setInitialFileName(m_outputFile.getName());
@@ -225,6 +225,7 @@ public class ContextTab {
 
     m_param.set_OutputFile(outputFile.getAbsolutePath());
     m_param.save();
+    outputLabel.setText("Output bestand: " + m_outputFile.getAbsolutePath());
 
     final Task<String> task = createGenerateTask(outputFile);
     currentTask = task;
