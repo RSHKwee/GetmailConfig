@@ -231,6 +231,7 @@ public final class GenerationService {
       String subdir = value(row, opts.subdirColumn);
       String prefix = value(row, opts.prefixColumn);
       String ext = value(row, opts.extColumn);
+
       if (opts.allowEmptyExtension) {
         if (ext == null) {
           ext = opts.defaultExt;

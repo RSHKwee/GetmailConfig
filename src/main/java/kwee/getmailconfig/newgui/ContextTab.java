@@ -12,6 +12,7 @@ import javafx.geometry.Insets;
 import javafx.scene.Node;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
 import javafx.scene.control.ProgressBar;
@@ -26,7 +27,9 @@ import javafx.stage.Stage;
 
 import kwee.getmailconfig.gui.GenerationListener;
 import kwee.getmailconfig.gui.GenerationService;
+import kwee.getmailconfig.gui.GenerationService.PerRowOptions;
 import kwee.getmailconfig.main.UserSetting;
+import kwee.library.FileUtils;
 import kwee.logger.MyLogger;
 
 public class ContextTab {
@@ -48,6 +51,7 @@ public class ContextTab {
   // UI-elementen
   private TextArea logArea;
   private Label statusLabel;
+  private CheckBox checkIn1BestandBox;
 
   // Task-state
   private Task<String> currentTask = null;
@@ -75,6 +79,9 @@ public class ContextTab {
     m_outputFile = new File(m_param.get_OutputFile());
 
     // Buttons & Labels
+    checkIn1BestandBox = new CheckBox("In één bestand?");
+    checkIn1BestandBox.setSelected(true);
+
     Label templateLabel = new Label("Template bestand:");
     Button templateButton = new Button("Kies template (.vm/.txt)");
     Label templatePath = new Label("Geen bestand gekozen");
@@ -164,9 +171,9 @@ public class ContextTab {
             .setDisable(!(m_templateFile != null && m_excelFile != null));
         boolean bestand = nieuw.isEenBestand();
         if (bestand) {
-
+          checkIn1BestandBox.setSelected(true);
         } else {
-
+          checkIn1BestandBox.setSelected(false);
         }
       }
     });
@@ -175,11 +182,10 @@ public class ContextTab {
 
     VBox content = new VBox(15, excelLabel, excelButton, excelPath,
         templateLabel, new HBox(15, templateButton, dropDown), templatePath,
-        new Separator(), outputLabel, new HBox(15, outputButton, cancelButton),
+        new Separator(), outputLabel,
+        new HBox(15, outputButton, checkIn1BestandBox, cancelButton),
         statusRow);
     content.setPadding(new Insets(15));
-
-//    VBox.setVgrow(logArea, Priority.ALWAYS);
 
     // Initiele waarden tonen indien reeds bekend.
     if (m_excelFile != null && m_excelFile.exists()) {
@@ -317,8 +323,22 @@ public class ContextTab {
           }
         };
 
-        return GenerationService.generate(m_templateFile, m_excelFile,
-            outputFile, listener);
+        if (checkIn1BestandBox.isSelected()) {
+          return GenerationService.generate(m_templateFile, m_excelFile,
+              outputFile, listener);
+        } else {
+          File outputDir = FileUtils.getDirectory(m_outputFile);
+          PerRowOptions opts = new PerRowOptions(outputDir);
+          opts.subdirColumn = "Subdir";
+          opts.prefixColumn = "Prefix";
+          opts.extColumn = "NoExtensie";
+          opts.defaultExt = "html";
+          opts.allowEmptyExtension = true;
+          opts.exposeRowNumber = false;
+          return GenerationService
+              .generatePerRow(m_templateFile, m_excelFile, opts, listener)
+              .toString();
+        }
       }
     };
   }
