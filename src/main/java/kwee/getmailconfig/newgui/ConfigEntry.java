@@ -18,8 +18,8 @@ public class ConfigEntry {
   }
 
   public ConfigEntry(String template, String output, boolean eenBestand) {
-    this.template.set(template);
-    this.output.set(output);
+    this.template.set(template == null ? "" : template);
+    this.output.set(output == null ? "" : output);
     this.eenBestand.set(eenBestand);
   }
 
@@ -43,22 +43,15 @@ public class ConfigEntry {
   }
 
   public void setTemplate(String v) {
-    template.set(v);
+    template.set(v == null ? "" : v);
   }
 
   public String getOutput() {
     return output.get();
   }
 
-  @JsonIgnore
-  public String getName() {
-    String pad = getTemplate();
-    String filenaam = Paths.get(pad).getFileName().toString();
-    return filenaam;
-  }
-
   public void setOutput(String v) {
-    output.set(v);
+    output.set(v == null ? "" : v);
   }
 
   public boolean isEenBestand() {
@@ -69,15 +62,25 @@ public class ConfigEntry {
     eenBestand.set(v);
   }
 
-  /**
-   * Leidt een standaard output-bestandsnaam af uit de template-naam.
-   * Bijvoorbeeld: "factuur.vm" -> "factuur.txt"
-   */
+  @JsonIgnore
+  public String getName() {
+    String pad = getTemplate();
+    if (pad == null || pad.isBlank()) {
+      return "";
+    }
+    try {
+      Path p = Paths.get(pad);
+      Path fn = p.getFileName();
+      return fn == null ? pad : fn.toString();
+    } catch (Exception ex) {
+      return pad;
+    }
+  }
+
   public static String defaultOutputVoor(String templatePad) {
     if (templatePad == null || templatePad.isBlank()) {
       return "";
     }
-    // Strip eventuele map
     String base = new File(templatePad).getName();
     int dot = base.lastIndexOf('.');
     if (dot > 0) {
@@ -95,7 +98,7 @@ public class ConfigEntry {
 
   @JsonProperty("template")
   private void jsonTemplate(String v) {
-    template.set(v);
+    template.set(v == null ? "" : v);
   }
 
   @JsonProperty("output")
@@ -105,7 +108,7 @@ public class ConfigEntry {
 
   @JsonProperty("output")
   private void jsonOutput(String v) {
-    output.set(v);
+    output.set(v == null ? "" : v);
   }
 
   @JsonProperty("eenBestand")
@@ -120,6 +123,6 @@ public class ConfigEntry {
 
   @Override
   public String toString() {
-    return getName(); // of: return het pad / de filenaam
+    return getName();
   }
 }

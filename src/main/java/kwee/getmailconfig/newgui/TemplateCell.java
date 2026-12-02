@@ -3,18 +3,22 @@ package kwee.getmailconfig.newgui;
 import javafx.geometry.Pos;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonType;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TextField;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.stage.FileChooser;
+import javafx.stage.Window;
 
 import java.io.File;
+import java.nio.file.Path;
 import java.util.function.Supplier;
 
 public class TemplateCell extends TableCell<ConfigEntry, String> {
 
-  private TextField textField = new TextField();
+  private final TextField textField = new TextField();
   private final Button browseBtn = new Button("...");
   private final HBox box = new HBox(5, textField, browseBtn);
 
@@ -26,29 +30,37 @@ public class TemplateCell extends TableCell<ConfigEntry, String> {
     box.setAlignment(Pos.CENTER_LEFT);
     textField.setEditable(true);
 
-    textField.setOnAction(e -> commitEdit(textField.getText()));
+    textField.setOnAction(e -> commitEditModel(textField.getText()));
     textField.focusedProperty().addListener((obs, oud, nieuw) -> {
       if (!nieuw) {
-        commitEdit(textField.getText());
+        commitEditModel(textField.getText());
       }
     });
 
-    browseBtn.setOnAction(e -> {
-      textField.setText(kiesBestand());
-    });
+    browseBtn.setOnAction(e -> kiesBestand());
   }
 
-  private String kiesBestand() {
+  /**
+   * Schrijft direct naar het model (werkt ook buiten edit-modus).
+   */
+  private void commitEditModel(String waarde) {
+    ConfigEntry rij = getTableRow() == null ? null : getTableRow().getItem();
+    if (rij != null) {
+      rij.setTemplate(waarde == null ? "" : waarde);
+    } else {
+      commitEdit(waarde);
+    }
+  }
+
+  private void kiesBestand() {
     FileChooser fc = new FileChooser();
     fc.setTitle("Kies Velocity template");
     fc.getExtensionFilters().addAll(
         new FileChooser.ExtensionFilter("Velocity templates", "*.vm"),
         new FileChooser.ExtensionFilter("Alle bestanden", "*.*"));
 
-    // Start-map bepalen: eerst huidige waarde, dan templatesMap
     String huidig = getItem();
     File startDir = null;
-
     if (huidig != null && !huidig.isBlank()) {
       File f = new File(huidig);
       if (f.isAbsolute() && f.getParentFile() != null
@@ -70,15 +82,13 @@ public class TemplateCell extends TableCell<ConfigEntry, String> {
       fc.setInitialDirectory(startDir);
     }
 
-    File gekozen = fc
-        .showOpenDialog(getScene() == null ? null : getScene().getWindow());
+    Window venster = getScene() == null ? null : getScene().getWindow();
+    File gekozen = fc.showOpenDialog(venster);
     if (gekozen == null) {
-      return "";
+      return;
     }
 
     // Waarschuwing als buiten de templates-map gekozen
-    /*
-     * @formatter:off
     String map = templatesMapSupplier.get();
     if (map != null && !map.isBlank()) {
       File mapDir = new File(map);
@@ -86,29 +96,15 @@ public class TemplateCell extends TableCell<ConfigEntry, String> {
         Alert a = new Alert(Alert.AlertType.WARNING,
             "Het gekozen bestand ligt buiten de templates-map:\n"
                 + mapDir.getAbsolutePath() + "\n\nToch gebruiken?",
-            javafx.scene.control.ButtonType.YES,
-            javafx.scene.control.ButtonType.NO);
+            ButtonType.YES, ButtonType.NO);
         a.setHeaderText(null);
-        if (a.showAndWait().orElse(
-            javafx.scene.control.ButtonType.NO) != javafx.scene.control.ButtonType.YES) {
-          return "";
+        if (a.showAndWait().orElse(ButtonType.NO) != ButtonType.YES) {
+          return;
         }
       }
     }
-     * @formatter:on
-     */
-    // In TemplateCell, vervang:
-    commitEdit(gekozen.getAbsolutePath());
 
-    // Door:
-    ConfigEntry rij = getTableRow() == null ? null : getTableRow().getItem();
-    if (rij != null) {
-      rij.setTemplate(gekozen.getAbsolutePath());
-    } else {
-      // fallback als de cel niet aan een rij gekoppeld is
-      commitEdit(gekozen.getAbsolutePath());
-    }
-    return gekozen.getAbsolutePath();
+    commitEditModel(gekozen.getAbsolutePath());
   }
 
   @Override
@@ -117,17 +113,27 @@ public class TemplateCell extends TableCell<ConfigEntry, String> {
     if (empty) {
       setGraphic(null);
       setText(null);
-    } else {
-      textField.setText(item == null ? "" : item);
-      setGraphic(box);
-      setText(null);
-    }
-    // In TemplateCell.updateItem:
-    if (!empty && item != null && !item.isBlank()) {
-      setTooltip(new javafx.scene.control.Tooltip(item));
-    } else {
       setTooltip(null);
+      return;
     }
+
+    // Toon relatief pad t.o.v. templates-map; volledig pad als tooltip
+    String weergave = item == null ? "" : item;
+    String map = templatesMapSupplier.get();
+    if (map != null && !map.isBlank() && item != null && !item.isBlank()) {
+      try {
+        Path root = Path.of(map).toAbsolutePath().normalize();
+        Path vol = Path.of(item).toAbsolutePath().normalize();
+        if (vol.startsWith(root)) {
+          weergave = root.relativize(vol).toString();
+        }
+      } catch (Exception ignored) {
+      }
+    }
+    textField.setText(weergave);
+    setGraphic(box);
+    setText(null);
+    setTooltip(item == null || item.isBlank() ? null : new Tooltip(item));
   }
 
   @Override

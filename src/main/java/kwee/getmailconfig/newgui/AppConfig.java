@@ -24,7 +24,7 @@ public class AppConfig {
   }
 
   public void setExcelBestand(String v) {
-    this.excelBestand = v;
+    this.excelBestand = v == null ? "" : v;
   }
 
   public String getTemplatesMap() {
@@ -32,7 +32,7 @@ public class AppConfig {
   }
 
   public void setTemplatesMap(String v) {
-    this.templatesMap = v;
+    this.templatesMap = v == null ? "" : v;
   }
 
   public String getOutputMap() {
@@ -40,7 +40,7 @@ public class AppConfig {
   }
 
   public void setOutputMap(String v) {
-    this.outputMap = v;
+    this.outputMap = v == null ? "" : v;
   }
 
   public List<ConfigEntry> getRegels() {

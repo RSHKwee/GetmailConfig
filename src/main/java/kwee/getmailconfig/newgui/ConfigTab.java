@@ -7,7 +7,6 @@ import javafx.scene.control.cell.CheckBoxTableCell;
 import javafx.scene.control.cell.TextFieldTableCell;
 import javafx.scene.layout.*;
 import javafx.stage.DirectoryChooser;
-// import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 
 import java.io.File;
@@ -35,26 +34,7 @@ public class ConfigTab {
     inputGrid.setHgap(10);
     inputGrid.setVgap(10);
     inputGrid.setPadding(new Insets(10));
-    /*
-     * @formatter:off  
-    TextField excelField = new TextField();
-    excelField.textProperty().bindBidirectional(state.excelBestandProperty());
-    Button excelBtn = new Button("...");
-    excelBtn.setOnAction(e -> {
-      FileChooser fc = new FileChooser();
-      fc.setTitle("Kies Excel bestand");
-      fc.getExtensionFilters().addAll(
-          new FileChooser.ExtensionFilter("Excel", "*.xlsx", "*.xls"),
-          new FileChooser.ExtensionFilter("Alle bestanden", "*.*"));
-      File f = fc.showOpenDialog(owner);
-      if (f != null) {
-        state.setExcelBestand(f.getAbsolutePath());
-      }
-    });
-    HBox excelBox = new HBox(5, excelField, excelBtn);
-    HBox.setHgrow(excelField, Priority.ALWAYS);
-     * @formatter:on
-     */
+
     TextField templateDirField = new TextField();
     templateDirField.textProperty()
         .bindBidirectional(state.templatesMapProperty());
@@ -73,31 +53,13 @@ public class ConfigTab {
     HBox templateBox = new HBox(5, templateDirField, templateBtn);
     HBox.setHgrow(templateDirField, Priority.ALWAYS);
 
-    // TextField outputDirField = new TextField();
-    // outputDirField.textProperty().bindBidirectional(state.outputMapProperty());
-    // Button outputBtn = new Button("...");
-    // outputBtn.setOnAction(e -> {
-    // DirectoryChooser dc = new DirectoryChooser();
-    // dc.setTitle("Kies output map");
-    // File f = dc.showDialog(owner);
-    // if (f != null) {
-    // state.setOutputMap(f.getAbsolutePath());
-    // }
-    // });
-    // HBox outputBox = new HBox(5, outputDirField, outputBtn);
-    // HBox.setHgrow(outputDirField, Priority.ALWAYS);
-
-    // inputGrid.add(new Label("Excel bestand:"), 0, 0);
-    // inputGrid.add(excelBox, 1, 0);
     inputGrid.add(new Label("Templates map:"), 0, 1);
     inputGrid.add(templateBox, 1, 1);
-    // inputGrid.add(new Label("Output map:"), 0, 2);
-    // inputGrid.add(outputBox, 1, 2);
 
     ColumnConstraints cc0 = new ColumnConstraints();
     ColumnConstraints cc1 = new ColumnConstraints();
     cc1.setHgrow(Priority.ALWAYS);
-//    inputGrid.getColumnConstraints().addAll(cc0, cc1);
+    inputGrid.getColumnConstraints().addAll(cc0, cc1);
 
     // === Tabel ===
     TableView<ConfigEntry> table = new TableView<>(state.getRegels());
@@ -112,19 +74,6 @@ public class ConfigTab {
     templateCol
         .setOnEditCommit(ev -> ev.getRowValue().setTemplate(ev.getNewValue()));
     templateCol.setPrefWidth(400);
-
-    // Tooltip met volledig pad op elke cel
-    templateCol.setCellFactory(col -> {
-      TemplateCell cell = new TemplateCell(state::getTemplatesMap);
-      cell.setOnMouseEntered(e -> {
-        if (cell.getItem() != null && !cell.getItem().isBlank()) {
-          javafx.scene.control.Tooltip t = new javafx.scene.control.Tooltip(
-              cell.getItem());
-          javafx.scene.control.Tooltip.install(cell, t);
-        }
-      });
-      return cell;
-    });
 
     TableColumn<ConfigEntry, String> outputCol = new TableColumn<>(
         "Output bestand");
@@ -142,8 +91,9 @@ public class ConfigTab {
     singleCol.setPrefWidth(120);
 
     table.getColumns().addAll(templateCol, outputCol, singleCol);
-    // Vul automatisch de output in als die leeg is en de template wijzigt
-    state.getRegels().forEach(ce -> koppelAutoOutput(ce));
+
+    // Auto-output: vul default in als output leeg is en template wijzigt
+    state.getRegels().forEach(this::koppelAutoOutput);
     state.getRegels()
         .addListener((javafx.collections.ListChangeListener<ConfigEntry>) c -> {
           while (c.next()) {
@@ -177,6 +127,16 @@ public class ConfigTab {
       }
     });
 
+    // *** NIEUW: templates herladen (recursief, incl. submappen) ***
+    Button herlaadBtn = new Button("Templates herladen");
+    herlaadBtn.setTooltip(new Tooltip(
+        "Leest de templates-map opnieuw in (incl. submappen) en voegt nieuwe templates toe."));
+    herlaadBtn.setOnAction(e -> {
+      if (onTemplatesMapChanged != null) {
+        onTemplatesMapChanged.run();
+      }
+    });
+
     Button saveBtn = new Button("Configuratie opslaan...");
     saveBtn.setOnAction(e -> {
       if (onSave != null) {
@@ -192,13 +152,13 @@ public class ConfigTab {
     });
 
     HBox tabelKnoppen = new HBox(10, addBtn, removeBtn, defaultOutputBtn,
-        saveBtn, loadBtn);
+        herlaadBtn, saveBtn, loadBtn);
     tabelKnoppen.setPadding(new Insets(5, 0, 5, 0));
 
     // === Layout ===
     VBox root = new VBox(10, new Label("Instellingen en configuratie:"),
         inputGrid, new Separator(),
-        new Label("Configuratie (template → output):"), table, tabelKnoppen);
+        new Label("Configuratie (template → output):"), tabelKnoppen, table);
     root.setPadding(new Insets(10));
     VBox.setVgrow(table, Priority.ALWAYS);
     return root;

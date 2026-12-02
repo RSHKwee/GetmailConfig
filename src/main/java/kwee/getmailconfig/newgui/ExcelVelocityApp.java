@@ -10,6 +10,7 @@ package kwee.getmailconfig.newgui;
  * 
  * @formatter:on
  */
+
 import javafx.application.Application;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -49,9 +50,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 public class ExcelVelocityApp extends Application {
   private static final Logger LOGGER = MyLogger.getLogger();
@@ -72,16 +76,11 @@ public class ExcelVelocityApp extends Application {
   private String m_Logdir = "c:\\";
   private boolean m_toDisk = false;
 
-  private File m_templateFile = null;
-  private File m_excelFile = null;
-  private File m_outputFile = null;
-
   private static final Path STANDAARD_CONFIG = Path
       .of(System.getProperty("user.home"), ".excel-velocity", "config.json");
 
   private final AppState state = new AppState();
   private final Label statusLabel = new Label("Gereed");
-  // UI-elementen
   private TextArea logArea;
 
   private VerwerkingTab verwerkingTab;
@@ -89,7 +88,6 @@ public class ExcelVelocityApp extends Application {
 
   @Override
   public void start(Stage stage) {
-    // === Callbacks ===
     Runnable onSave = () -> opslaanConfiguratie(stage);
     Runnable onLoad = () -> ladenConfiguratie(stage);
     Runnable onTemplatesMapChanged = this::laadTemplatesUitMap;
@@ -97,13 +95,11 @@ public class ExcelVelocityApp extends Application {
     m_Logdir = m_param.get_LogDir();
     m_toDisk = m_param.is_toDisk();
 
-    // Eén TextArea voor zowel logger-output als eigen log(...)-berichten.
     logArea = new TextArea();
     logArea.setEditable(false);
     logArea.setPrefHeight(350);
     VBox.setVgrow(logArea, Priority.ALWAYS);
 
-    // Logger setup + JavaFX handler op dezelfde TextArea
     try {
       MyLogger.setup(m_Level, m_Logdir, m_toDisk);
       JavaFXLogHandler fxLogHandler = new JavaFXLogHandler(logArea);
@@ -114,7 +110,6 @@ public class ExcelVelocityApp extends Application {
       log("⚠️ Logger setup mislukt: " + e1.getMessage());
     }
 
-    // === Tabs ===
     verwerkingTab = new VerwerkingTab(state, stage, this::startVerwerking,
         onTemplatesMapChanged);
 
@@ -134,7 +129,6 @@ public class ExcelVelocityApp extends Application {
 
     MenuBar menubar = doTheMenuBar(stage);
 
-    // --- Root ---
     BorderPane root = new BorderPane();
     root.setTop(menubar);
     root.setCenter(boxroot);
@@ -144,7 +138,6 @@ public class ExcelVelocityApp extends Application {
     stage.setTitle("Excel → Velocity verwerking");
     stage.setScene(scene);
 
-    // === Automatisch laden ===
     if (Files.exists(STANDAARD_CONFIG)) {
       try {
         AppConfig cfg = ConfigService.load(STANDAARD_CONFIG.toFile());
@@ -158,22 +151,17 @@ public class ExcelVelocityApp extends Application {
       }
     }
 
-    // === Automatisch opslaan bij sluiten ===
     stage.setOnCloseRequest(ev -> {
       try {
         Files.createDirectories(STANDAARD_CONFIG.getParent());
         ConfigService.save(state.naarConfig(), STANDAARD_CONFIG.toFile());
       } catch (IOException ignored) {
-        // stil falen; gebruiker sluit de app
       }
     });
 
     stage.show();
   }
 
-  // =========================================================
-  // Statusbalk
-  // =========================================================
   private HBox bouwStatusBar() {
     HBox statusBar = new HBox(statusLabel);
     statusBar.setPadding(new Insets(5, 10, 5, 10));
@@ -182,69 +170,80 @@ public class ExcelVelocityApp extends Application {
     return statusBar;
   }
 
-  // =========================================================
-  // Templates-map inlezen
-  // =========================================================
   /**
-   * Leest de templates-map en voegt nieuwe .vm-bestanden toe aan de regels.
-   * Bestaande regels worden niet verwijderd. Vergelijking gebeurt op canoniek
-   * pad.
+   * Leest de templates-map RECURSIEF (incl. submappen) en voegt nieuwe
+   * .vm-bestanden toe aan de regels. Bestaande regels worden niet verwijderd.
+   * Vergelijking gebeurt op canoniek pad.
    */
   private void laadTemplatesUitMap() {
     String dir = state.getTemplatesMap();
     if (dir == null || dir.isBlank()) {
       return;
     }
-    File map = new File(dir);
-    if (!map.isDirectory()) {
+    Path root = Path.of(dir);
+    if (!Files.isDirectory(root)) {
       return;
     }
 
-    File[] bestanden = map
-        .listFiles((d, naam) -> naam.toLowerCase().endsWith(".vm"));
-    if (bestanden == null) {
-      return;
-    }
-
+    // Verzamel bestaande canonieke paden
     Set<String> bestaand = new HashSet<>();
     for (ConfigEntry ce : state.getRegels()) {
       String t = ce.getTemplate();
       if (t == null || t.isBlank()) {
         continue;
       }
-      File f = new File(t);
-      if (!f.isAbsolute()) {
-        f = new File(map, t);
+      Path p = Path.of(t);
+      if (!p.isAbsolute()) {
+        p = root.resolve(t);
       }
       try {
-        bestaand.add(f.getCanonicalPath());
+        bestaand.add(p.toFile().getCanonicalPath());
       } catch (IOException ex) {
-        bestaand.add(f.getAbsolutePath());
+        bestaand.add(p.toAbsolutePath().toString());
       }
     }
 
-    for (File f : bestanden) {
+    // Recursief alle .vm-bestanden
+    List<Path> gevonden;
+    try (Stream<Path> walk = Files.walk(root)) {
+      gevonden = walk.filter(Files::isRegularFile)
+          .filter(p -> p.getFileName().toString().toLowerCase().endsWith(".vm"))
+          .collect(Collectors.toList());
+    } catch (IOException ex) {
+      LOGGER.log(Level.SEVERE, "Fout bij inlezen templates: " + ex.getMessage(),
+          ex);
+      statusLabel.setText("Fout bij inlezen templates: " + ex.getMessage());
+      return;
+    }
+
+    int toegevoegd = 0;
+    for (Path p : gevonden) {
       String canoniek;
       try {
-        canoniek = f.getCanonicalPath();
+        canoniek = p.toFile().getCanonicalPath();
       } catch (IOException ex) {
-        canoniek = f.getAbsolutePath();
+        canoniek = p.toAbsolutePath().toString();
       }
-      if (!bestaand.contains(canoniek)) {
-        state.getRegels().add(new ConfigEntry(f.getAbsolutePath(),
-            ConfigEntry.defaultOutputVoor(f.getName()), true));
+      if (bestaand.contains(canoniek)) {
+        continue;
       }
+      state.getRegels().add(new ConfigEntry(p.toAbsolutePath().toString(),
+          ConfigEntry.defaultOutputVoor(p.getFileName().toString()), true));
+      toegevoegd++;
     }
+
     if (verwerkingTab != null) {
       verwerkingTab.ververs();
     }
+    if (toegevoegd > 0) {
+      statusLabel.setText(
+          toegevoegd + " template(s) toegevoegd uit " + root.getFileName());
+      LOGGER.log(Level.INFO,
+          toegevoegd + " template(s) toegevoegd uit " + root);
+    }
   }
 
-  // =========================================================
-  // Verwerking
-  // =========================================================
   private void startVerwerking(int nummer) {
-    // Validatie
     if (state.getExcelBestand().isBlank()) {
       toonFout("Selecteer eerst een Excel bestand (tab Configuratie).");
       return;
@@ -279,11 +278,11 @@ public class ExcelVelocityApp extends Application {
         templateFile = new File(state.getTemplatesMap(), ce.getTemplate());
       }
       LOGGER.log(Level.INFO,
-          "  %s → %s (%s)%n" + templateFile.getAbsolutePath() + ce.getOutput(),
-          ce.isEenBestand() ? "één bestand" : "per rij");
+          String.format("  %s → %s (%s)", templateFile.getAbsolutePath(),
+              ce.getOutput(), ce.isEenBestand() ? "één bestand" : "per rij"));
     }
 
-    // TODO: roep hier je bestaande verwerkingsservice aan met:
+    // TODO: verwerkingsservice aanroepen met:
     // state.getExcelBestand(), state.getTemplatesMap(),
     // state.getOutputMap(), state.getRegels()
 
@@ -296,9 +295,6 @@ public class ExcelVelocityApp extends Application {
     a.showAndWait();
   }
 
-  // =========================================================
-  // Configuratie opslaan / laden (volledige config)
-  // =========================================================
   private void opslaanConfiguratie(Stage stage) {
     FileChooser fc = new FileChooser();
     fc.setTitle("Configuratie opslaan");
@@ -352,31 +348,18 @@ public class ExcelVelocityApp extends Application {
     }
   }
 
-  /**
-   * Log naar het logboek. Gaat via de Logger, dus de JavaFXLogHandler schrijft
-   * thread-safe naar de logArea. Ook op de FX-thread veilig.
-   */
   private void log(String msg) {
     LOGGER.log(Level.INFO, msg);
   }
 
-  // Menubar
   private int il = 0;
 
-  /**
-   * Opbouwen menu balk
-   * 
-   * @param primaryStage
-   * @return Menubalk
-   */
   private MenuBar doTheMenuBar(Stage primaryStage) {
     MenuBar menuBar = new MenuBar();
 
-    // Settings Menu
     Menu mnSettings = new Menu(bundle.getMessage(MessageConstants.C_Settings));
     mnSettings.setDisable(false);
 
-    // Loglevel:
     Menu mntmLoglevel = new Menu(
         bundle.getMessage(MessageConstants.C_Loglevel));
     ToggleGroup toggleGroup = new ToggleGroup();
@@ -405,7 +388,6 @@ public class ExcelVelocityApp extends Application {
     });
     mnSettings.getItems().add(mntmLoglevel);
 
-    // Language
     ToggleGroup toggleLanguagesGroup = new ToggleGroup();
     Set<String> langs = bundle.getTranslations();
     Menu mntmLanguages = new Menu("Languages");
@@ -430,7 +412,6 @@ public class ExcelVelocityApp extends Application {
     });
     mnSettings.getItems().add(mntmLanguages);
 
-    // Logfiles
     CheckMenuItem checkMenuItem = new CheckMenuItem("Logfiles");
     checkMenuItem.setOnAction(_ -> {
       DirectoryChooser directoryChooser = new DirectoryChooser();
@@ -457,7 +438,6 @@ public class ExcelVelocityApp extends Application {
     });
     mnSettings.getItems().add(checkMenuItem);
 
-    // Stored preferences
     MenuItem menuPreferences = new MenuItem("Preferences");
     menuPreferences.setOnAction(_ -> {
       ShowPreferences showPref = new ShowPreferences(UserSetting.NodePrefName);
@@ -465,7 +445,6 @@ public class ExcelVelocityApp extends Application {
     });
     mnSettings.getItems().add(menuPreferences);
 
-    // Menu "?" and Help
     Menu questMenu = new Menu("?");
     MenuItem menuHelp = new MenuItem("Help");
     menuHelp.setOnAction(_ -> {
@@ -484,7 +463,6 @@ public class ExcelVelocityApp extends Application {
     });
     questMenu.getItems().add(menuHelp);
 
-    // About
     MenuItem menuAbout = new MenuItem(
         bundle.getMessage(MessageConstants.C_About));
     menuAbout.setOnAction(_ -> {
@@ -494,16 +472,10 @@ public class ExcelVelocityApp extends Application {
     });
     questMenu.getItems().add(menuAbout);
 
-    // MenuBar build up
     menuBar.getMenus().addAll(mnSettings, questMenu);
     return menuBar;
   }
 
-  /**
-   * Restart GUI for Language change purpose...
-   *
-   * @param primaryStage Stage
-   */
   private void restartGUI(Stage primaryStage) {
     primaryStage.close();
     start(new Stage());
