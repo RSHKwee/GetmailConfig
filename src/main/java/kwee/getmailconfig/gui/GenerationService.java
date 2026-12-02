@@ -155,9 +155,21 @@ public final class GenerationService {
     public boolean sanitizeFilenames = true;
     /** Empty extension ("", empty string) allowed. */
     public boolean allowEmptyExtension = true;
+    /** One all data in one file */
+    public boolean allInOneFile = false;
 
     public PerRowOptions(File outputRoot) {
       this.outputRoot = outputRoot;
+    }
+  }
+
+  public static String generateOneOrPerRow(File templateFile, File excelFile,
+      File outputFile, PerRowOptions opts, GenerationListener listener)
+      throws IOException, CancelledException {
+    if (opts.allInOneFile) {
+      return generate(templateFile, excelFile, outputFile, listener);
+    } else {
+      return generatePerRow(templateFile, excelFile, opts, listener).toString();
     }
   }
 

@@ -2,7 +2,6 @@ package kwee.getmailconfig.newgui;
 
 import java.io.File;
 
-import java.util.function.IntConsumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -17,7 +16,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
 import javafx.scene.control.ProgressBar;
 import javafx.scene.control.Separator;
-import javafx.scene.control.TextArea;
+
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
@@ -29,20 +28,19 @@ import kwee.getmailconfig.gui.GenerationListener;
 import kwee.getmailconfig.gui.GenerationService;
 import kwee.getmailconfig.gui.GenerationService.PerRowOptions;
 import kwee.getmailconfig.main.UserSetting;
-import kwee.library.FileUtils;
 import kwee.logger.MyLogger;
 
 public class ContextTab {
-  public static UserSetting m_param = new UserSetting();
   private static final Logger LOGGER = MyLogger.getLogger();
 
-  private AppState state;
-  private Stage owner;
-  private ListView<ConfigEntry> templateList;
-
+  public static UserSetting m_param = new UserSetting();
   private File m_templateFile = null;
   private File m_excelFile = null;
   private File m_outputFile = null;
+  private File m_OutputFolder = null;
+
+  private Stage owner;
+  private ListView<ConfigEntry> templateList;
 
   // UI-elementen
   private Label statusLabel;
@@ -51,13 +49,14 @@ public class ContextTab {
 
   // Task-state
   private Task<String> currentTask = null;
+  private Button generateButton;
+  private Button generateAllButton;
   private Button outputButton;
   private Button cancelButton;
   private ProgressBar progressBar;
 
   public ContextTab(AppState state, Stage owner,
       Runnable onTemplatesMapChanged) {
-    this.state = state;
     this.owner = owner;
     this.templateList = new ListView<>(state.getRegels());
   }
@@ -72,6 +71,14 @@ public class ContextTab {
     m_templateFile = new File(m_param.get_TemplateFile());
     m_excelFile = new File(m_param.get_ExcelFile());
     m_outputFile = new File(m_param.get_OutputFile());
+    m_OutputFolder = new File(m_param.get_OutputFolder());
+
+    if (m_outputFile == null) {
+      m_outputFile = new File(System.getProperty("user.dir"));
+    }
+    if (m_OutputFolder == null) {
+      m_OutputFolder = m_outputFile.getParentFile();
+    }
 
     // Buttons & Labels
     checkIn1BestandBox = new CheckBox("In één bestand?");
@@ -85,9 +92,16 @@ public class ContextTab {
     Button excelButton = new Button("Kies Excel bestand (.xlsx/.xls)");
     Label excelPath = new Label("Geen bestand gekozen");
 
-    outputLabel = new Label("Output bestand:");
-    outputButton = new Button("Genereer en opslaan als...");
+    outputLabel = new Label(
+        "Output bestand: " + m_outputFile.getAbsolutePath());
+    outputButton = new Button("Output bestand");
     outputButton.setDisable(true);
+
+    generateButton = new Button("Genereren");
+    generateButton.setDisable(true);
+
+    generateAllButton = new Button("Alles genereren");
+    generateAllButton.setDisable(true);
 
     cancelButton = new Button("Annuleer");
     cancelButton.setDisable(true);
@@ -125,6 +139,10 @@ public class ContextTab {
         excelPath.setText(selected.getAbsolutePath());
         m_param.set_ExcelFile(selected.getAbsolutePath());
         m_param.save();
+
+        generateAllButton.setDisable(m_excelFile == null);
+        generateButton
+            .setDisable(!(m_templateFile != null && m_excelFile != null));
         outputButton
             .setDisable(!(m_templateFile != null && m_excelFile != null));
       }
@@ -146,6 +164,10 @@ public class ContextTab {
         templatePath.setText(selected.getAbsolutePath());
         m_param.set_TemplateFile(selected.getAbsolutePath());
         m_param.save();
+
+        generateAllButton.setDisable(m_excelFile == null);
+        generateButton
+            .setDisable(!(m_templateFile != null && m_excelFile != null));
         outputButton
             .setDisable(!(m_templateFile != null && m_excelFile != null));
       }
@@ -162,9 +184,15 @@ public class ContextTab {
         templatePath.setText(m_templateFile.getAbsolutePath());
         m_param.set_TemplateFile(nieuw.getTemplate());
         m_param.save();
+
+        generateAllButton.setDisable(m_excelFile == null);
+        generateButton
+            .setDisable(!(m_templateFile != null && m_excelFile != null));
         outputButton
             .setDisable(!(m_templateFile != null && m_excelFile != null));
+
         m_outputFile = new File(nieuw.getOutput());
+        m_OutputFolder = m_outputFile.getParentFile();
         outputLabel
             .setText("Output bestand: " + m_outputFile.getAbsolutePath());
 
@@ -177,14 +205,21 @@ public class ContextTab {
       }
     });
 
-    outputButton.setOnAction(e -> onGenerateClicked(owner));
+    generateAllButton.setOnAction(e -> onGenerateAllClicked(owner));
+    generateButton.setOnAction(e -> onGenerateClicked(owner));
+    outputButton.setOnAction(e -> onOutputClicked(owner));
 
-    VBox content = new VBox(15, excelLabel, excelButton, excelPath,
-        templateLabel, new HBox(15, templateButton, dropDown), templatePath,
-        new Separator(), outputLabel,
-        new HBox(15, outputButton, checkIn1BestandBox, cancelButton),
-        statusRow);
+    // @formatter:off
+    VBox content = 
+      new VBox(15, excelLabel, excelButton, excelPath, templateLabel, 
+        new HBox(15, templateButton, dropDown), 
+      templatePath,
+      new Separator(), 
+        new HBox(15, outputButton, outputLabel),
+        new HBox(15, generateAllButton, generateButton, checkIn1BestandBox, cancelButton),
+      statusRow);
     content.setPadding(new Insets(15));
+    // @formatter:on
 
     // Initiele waarden tonen indien reeds bekend.
     if (m_excelFile != null && m_excelFile.exists()) {
@@ -193,8 +228,38 @@ public class ContextTab {
     if (m_templateFile != null && m_templateFile.exists()) {
       templatePath.setText(m_templateFile.getAbsolutePath());
     }
-    outputButton.setDisable(!(m_templateFile != null && m_excelFile != null));
+    generateAllButton.setDisable(m_excelFile == null);
+    generateButton.setDisable(!(m_templateFile != null && m_excelFile != null));
     return content;
+  }
+
+  private void onOutputClicked(Stage primaryStage) {
+    FileChooser saver = new FileChooser();
+    if (m_outputFile != null && m_outputFile.getParentFile() != null) {
+      saver.setInitialDirectory(m_outputFile.getParentFile());
+      m_OutputFolder = m_outputFile.getParentFile();
+    } else if (m_templateFile.getParentFile() != null) {
+      saver.setInitialDirectory(m_templateFile.getParentFile());
+      m_OutputFolder = m_templateFile.getParentFile();
+    }
+
+    outputLabel.setText("Output bestand: " + m_outputFile.getAbsolutePath());
+    saver.getExtensionFilters()
+        .add(new FileChooser.ExtensionFilter("Tekstbestand", "*.txt", "*.*"));
+    saver.setInitialFileName(m_outputFile.getName());
+
+    File outputFile = saver.showSaveDialog(primaryStage);
+    if (outputFile == null) {
+      return;
+    }
+
+    m_outputFile = outputFile;
+    m_OutputFolder = outputFile.getParentFile();
+
+    m_param.set_OutputFolder(outputFile.getParentFile());
+    m_param.set_OutputFile(outputFile.getAbsolutePath());
+    m_param.save();
+    outputLabel.setText("Output bestand: " + outputFile.getAbsolutePath());
   }
 
   /**
@@ -207,33 +272,10 @@ public class ContextTab {
       return;
     }
 
-    FileChooser saver = new FileChooser();
-    if (m_outputFile != null && m_outputFile.getParentFile() != null) {
-      saver.setInitialDirectory(m_outputFile.getParentFile());
-    } else if (m_templateFile.getParentFile() != null) {
-      saver.setInitialDirectory(m_templateFile.getParentFile());
-    }
-    outputLabel.setText("Output bestand: " + m_outputFile.getAbsolutePath());
-    saver.getExtensionFilters()
-        .add(new FileChooser.ExtensionFilter("Tekstbestand", "*.txt", "*.*"));
-    saver.setInitialFileName(m_outputFile.getName());
-
-    File outputFile = saver.showSaveDialog(primaryStage);
-    if (outputFile == null) {
-      return;
-    }
-
-    m_param.set_OutputFile(outputFile.getAbsolutePath());
-    m_param.save();
-    outputLabel.setText("Output bestand: " + m_outputFile.getAbsolutePath());
-
-    final Task<String> task = createGenerateTask(outputFile);
+    final Task<String> task = createGenerateTask(m_outputFile);
     currentTask = task;
 
-    // ---- Optie A: updateMessage -> statusLabel (geen logboek) ----
     statusLabel.textProperty().bind(task.messageProperty());
-
-    // Voortgang: indeterminate tijdens Excel-lezen, daarna echt
     progressBar.progressProperty().bind(task.progressProperty());
 
     task.setOnSucceeded(ev -> {
@@ -268,7 +310,65 @@ public class ContextTab {
       finishTask();
     });
 
-    outputButton.setDisable(true);
+    generateAllButton.setDisable(true);
+    generateButton.setDisable(true);
+    cancelButton.setDisable(false);
+
+    Thread t = new Thread(task, "velocity-generate");
+    t.setDaemon(true);
+    t.start();
+  }
+
+  /**
+   * Start de generatie-Task. De file chooser en UI-koppelingen blijven op de
+   * FX-thread; het zware werk gebeurt in de Task.
+   */
+  private void onGenerateAllClicked(Stage primaryStage) {
+    if (m_excelFile == null) {
+      LOGGER.log(Level.WARNING, "Eerst Excel bestand kiezen!");
+      return;
+    }
+
+    final Task<String> task = createGenerateAllTask(m_OutputFolder);
+    currentTask = task;
+
+    statusLabel.textProperty().bind(task.messageProperty());
+    progressBar.progressProperty().bind(task.progressProperty());
+
+    task.setOnSucceeded(ev -> {
+      progressBar.progressProperty().unbind();
+      progressBar.setProgress(1.0);
+      statusLabel.textProperty().unbind();
+      statusLabel.setText("✅ Klaar.");
+      String result = task.getValue();
+      LOGGER.log(Level.INFO, "Klaar. Grootte: "
+          + (result != null ? result.length() : 0) + " tekens");
+      finishTask();
+    });
+
+    task.setOnFailed(ev -> {
+      progressBar.progressProperty().unbind();
+      progressBar.setProgress(0);
+      statusLabel.textProperty().unbind();
+      statusLabel.setText("❌ Fout.");
+      Throwable ex = task.getException();
+      String msg = (ex != null) ? ex.getMessage() : "onbekend";
+      LOGGER.log(Level.SEVERE, "Fout bij genereren: " + msg, ex);
+      showAlert("Fout bij genereren", msg);
+      finishTask();
+    });
+
+    task.setOnCancelled(ev -> {
+      progressBar.progressProperty().unbind();
+      progressBar.setProgress(0);
+      statusLabel.textProperty().unbind();
+      statusLabel.setText("⏹️ Geannuleerd.");
+      LOGGER.log(Level.INFO, "Generatie geannuleerd");
+      finishTask();
+    });
+
+    generateAllButton.setDisable(true);
+    generateButton.setDisable(true);
     cancelButton.setDisable(false);
 
     Thread t = new Thread(task, "velocity-generate");
@@ -277,7 +377,9 @@ public class ContextTab {
   }
 
   private void finishTask() {
-    outputButton.setDisable(!(m_templateFile != null && m_excelFile != null));
+    generateAllButton
+        .setDisable(!(m_templateFile != null && m_excelFile != null));
+    generateButton.setDisable(!(m_templateFile != null && m_excelFile != null));
     cancelButton.setDisable(true);
     currentTask = null;
   }
@@ -328,18 +430,92 @@ public class ContextTab {
           return GenerationService.generate(m_templateFile, m_excelFile,
               outputFile, listener);
         } else {
-          File outputDir = FileUtils.getDirectory(m_outputFile);
-          PerRowOptions opts = new PerRowOptions(outputDir);
+          PerRowOptions opts = new PerRowOptions(m_OutputFolder);
           opts.subdirColumn = "Subdir";
           opts.prefixColumn = "Prefix";
           opts.extColumn = "NoExtensie";
           opts.defaultExt = "html";
           opts.allowEmptyExtension = true;
           opts.exposeRowNumber = false;
+
           return GenerationService
               .generatePerRow(m_templateFile, m_excelFile, opts, listener)
               .toString();
         }
+      }
+    };
+  }
+
+  /**
+   * Bouwt de Task die het zware werk doet.
+   *
+   * <p>
+   * Belangrijk onderscheid:
+   * </p>
+   * <ul>
+   * <li>{@code updateMessage(...)} → korte statusregel (statusLabel).</li>
+   * <li>{@code LOGGER.log(...)} → logboek (logArea via JavaFXLogHandler).</li>
+   * </ul>
+   */
+  private Task<String> createGenerateAllTask(File outputFile) {
+    return new Task<>() {
+      @Override
+      protected String call() throws Exception {
+        GenerationListener listener = new GenerationListener() {
+          @Override
+          public void status(String message) {
+            updateMessage(message);
+          }
+
+          @Override
+          public void progress(long done, long total) {
+            if (total <= 0) {
+              updateProgress(ProgressBar.INDETERMINATE_PROGRESS, 1);
+            } else {
+              updateProgress(done, total);
+            }
+          }
+
+          @Override
+          public boolean isCancelled() {
+            return ContextTab.this.currentTask != null
+                && ContextTab.this.currentTask.isCancelled();
+          }
+
+          @Override
+          public void log(String message) {
+            LOGGER.log(Level.INFO, message);
+          }
+        };
+
+        for (ConfigEntry entry : templateList.getItems()) {
+          if (entry.isEenBestand()) {
+            m_templateFile = new File(entry.getTemplate());
+            File l_outputFile = new File(
+                m_OutputFolder + "\\" + entry.getOutput());
+
+            outputLabel
+                .setText("Output bestand: " + outputFile.getAbsolutePath());
+            GenerationService.generate(m_templateFile, m_excelFile,
+                l_outputFile, listener);
+          } else {
+            m_templateFile = new File(entry.getTemplate());
+            PerRowOptions opts = new PerRowOptions(m_OutputFolder);
+            opts.subdirColumn = "Subdir";
+            opts.prefixColumn = "Prefix";
+            opts.extColumn = "NoExtensie";
+            opts.defaultExt = "html";
+            opts.allowEmptyExtension = true;
+            opts.exposeRowNumber = false;
+
+            outputLabel
+                .setText("Output bestand: " + outputFile.getAbsolutePath());
+            GenerationService
+                .generatePerRow(m_templateFile, m_excelFile, opts, listener)
+                .toString();
+          }
+        }
+        return "";
       }
     };
   }

@@ -265,12 +265,12 @@ public class ExcelVelocityApp extends Application {
     ConfigEntry gekozen = verwerkingTab.getGekozenTemplate();
 
     statusLabel.setText("Verwerking " + nummer + " gestart...");
-    System.out.println("=== Verwerking " + nummer + " ===");
-    System.out.println("Excel:     " + state.getExcelBestand());
-    System.out.println("Templates: " + state.getTemplatesMap());
-    System.out.println("Output:    " + state.getOutputMap());
+    LOGGER.log(Level.INFO, "=== Verwerking " + nummer + " ===");
+    LOGGER.log(Level.INFO, "Excel:     " + state.getExcelBestand());
+    LOGGER.log(Level.INFO, "Templates: " + state.getTemplatesMap());
+    LOGGER.log(Level.INFO, "Output:    " + state.getOutputMap());
     if (gekozen != null) {
-      System.out.println(
+      LOGGER.log(Level.INFO,
           "Gefocust: " + gekozen.getTemplate() + " → " + gekozen.getOutput());
     }
     for (ConfigEntry ce : state.getRegels()) {
@@ -278,8 +278,9 @@ public class ExcelVelocityApp extends Application {
       if (!templateFile.isAbsolute()) {
         templateFile = new File(state.getTemplatesMap(), ce.getTemplate());
       }
-      System.out.printf("  %s → %s (%s)%n", templateFile.getAbsolutePath(),
-          ce.getOutput(), ce.isEenBestand() ? "één bestand" : "per rij");
+      LOGGER.log(Level.INFO,
+          "  %s → %s (%s)%n" + templateFile.getAbsolutePath() + ce.getOutput(),
+          ce.isEenBestand() ? "één bestand" : "per rij");
     }
 
     // TODO: roep hier je bestaande verwerkingsservice aan met:
