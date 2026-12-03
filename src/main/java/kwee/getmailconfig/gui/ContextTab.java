@@ -1,4 +1,4 @@
-package kwee.getmailconfig.newgui;
+package kwee.getmailconfig.gui;
 
 import java.io.File;
 
@@ -23,11 +23,9 @@ import javafx.scene.layout.VBox;
 
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
-
-import kwee.getmailconfig.gui.GenerationListener;
-import kwee.getmailconfig.gui.GenerationService;
 import kwee.getmailconfig.gui.GenerationService.PerRowOptions;
 import kwee.getmailconfig.main.UserSetting;
+
 import kwee.logger.MyLogger;
 
 public class ContextTab {

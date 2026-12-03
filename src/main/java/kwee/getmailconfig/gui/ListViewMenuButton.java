@@ -1,4 +1,4 @@
-package kwee.getmailconfig.newgui;
+package kwee.getmailconfig.gui;
 
 import javafx.scene.control.ListView;
 import javafx.scene.control.MenuButton;

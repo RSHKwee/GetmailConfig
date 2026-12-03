@@ -1,4 +1,4 @@
-package kwee.getmailconfig.newgui;
+package kwee.getmailconfig.gui;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -15,6 +15,9 @@ public class AppConfig {
 
   @JsonProperty("outputMap")
   private String outputMap = "";
+
+  @JsonProperty("verwijderOntbrekendeTemplates")
+  private boolean verwijderOntbrekendeTemplates = false;
 
   @JsonProperty("regels")
   private List<ConfigEntry> regels = new ArrayList<>();
@@ -41,6 +44,14 @@ public class AppConfig {
 
   public void setOutputMap(String v) {
     this.outputMap = v == null ? "" : v;
+  }
+
+  public boolean isVerwijderOntbrekendeTemplates() {
+    return verwijderOntbrekendeTemplates;
+  }
+
+  public void setVerwijderOntbrekendeTemplates(boolean v) {
+    this.verwijderOntbrekendeTemplates = v;
   }
 
   public List<ConfigEntry> getRegels() {

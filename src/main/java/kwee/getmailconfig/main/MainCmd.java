@@ -23,25 +23,25 @@ public class MainCmd {
     String templDir = rootdir + File.separator + "templates";
     String dataDir = rootdir + File.separator + "data" + File.separator;
     String outputDirectory = rootdir + File.separator
-        + String.join(File.separator, ".", "output");
+        + String.join(File.separator, ".", "output_org");
 
     String dataXlsx = "GetmailData.xlsx";
     String templateNaam = "mbsyncPassw.vm";
 
-    boolean b_accountConfig = false;
-    boolean b_aclConfig = false;
-    boolean b_mailDirs = false;
-    boolean b_mailMover = false;
-    boolean b_mailCheck = false;
+    boolean b_accountConfig = true;
+    boolean b_aclConfig = true;
+    boolean b_mailDirs = true;
+    boolean b_mailMover = true;
+    boolean b_mailCheck = true;
 
     // Per rij een file
     boolean b_pwdConfig = true;
 
     // Alles in één bestand
-    boolean b_mbsyncConfig = false;
-    boolean b_mbsyncTestConfig = false;
-    boolean b_sslPwdConfig = false;
-    boolean b_senderRelayConfig = false;
+    boolean b_mbsyncConfig = true;
+    boolean b_mbsyncTestConfig = true;
+    boolean b_sslPwdConfig = true;
+    boolean b_senderRelayConfig = true;
 
     try {
       // Voorbeeld parameters

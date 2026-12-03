@@ -1,4 +1,4 @@
-package kwee.getmailconfig.newgui;
+package kwee.getmailconfig.gui;
 
 import javafx.geometry.Insets;
 import javafx.scene.Node;
@@ -29,7 +29,6 @@ public class ConfigTab {
   }
 
   public Node bouwInhoud() {
-    // === Paden ===
     GridPane inputGrid = new GridPane();
     inputGrid.setHgap(10);
     inputGrid.setVgap(10);
@@ -92,7 +91,7 @@ public class ConfigTab {
 
     table.getColumns().addAll(templateCol, outputCol, singleCol);
 
-    // Auto-output: vul default in als output leeg is en template wijzigt
+    // Auto-output
     state.getRegels().forEach(this::koppelAutoOutput);
     state.getRegels()
         .addListener((javafx.collections.ListChangeListener<ConfigEntry>) c -> {
@@ -127,7 +126,7 @@ public class ConfigTab {
       }
     });
 
-    // *** NIEUW: templates herladen (recursief, incl. submappen) ***
+    // Templates herladen
     Button herlaadBtn = new Button("Templates herladen");
     herlaadBtn.setTooltip(new Tooltip(
         "Leest de templates-map opnieuw in (incl. submappen) en voegt nieuwe templates toe."));
@@ -136,6 +135,14 @@ public class ConfigTab {
         onTemplatesMapChanged.run();
       }
     });
+
+    // *** NIEUW: optie om ontbrekende bestanden op te ruimen ***
+    CheckBox verwijderOntbrekendBox = new CheckBox(
+        "Verwijder regels met ontbrekende bestanden");
+    verwijderOntbrekendBox.setTooltip(new Tooltip(
+        "Bij 'Templates herladen': regels verwijderen waarvan het template-bestand niet meer bestaat."));
+    verwijderOntbrekendBox.selectedProperty()
+        .bindBidirectional(state.verwijderOntbrekendeTemplatesProperty());
 
     Button saveBtn = new Button("Configuratie opslaan...");
     saveBtn.setOnAction(e -> {
@@ -152,10 +159,9 @@ public class ConfigTab {
     });
 
     HBox tabelKnoppen = new HBox(10, addBtn, removeBtn, defaultOutputBtn,
-        herlaadBtn, saveBtn, loadBtn);
+        herlaadBtn, verwijderOntbrekendBox, saveBtn, loadBtn);
     tabelKnoppen.setPadding(new Insets(5, 0, 5, 0));
 
-    // === Layout ===
     VBox root = new VBox(10, new Label("Instellingen en configuratie:"),
         inputGrid, new Separator(),
         new Label("Configuratie (template → output):"), tabelKnoppen, table);

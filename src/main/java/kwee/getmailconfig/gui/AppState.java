@@ -1,5 +1,7 @@
-package kwee.getmailconfig.newgui;
+package kwee.getmailconfig.gui;
 
+import javafx.beans.property.BooleanProperty;
+import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.beans.property.StringProperty;
 import javafx.collections.FXCollections;
@@ -10,6 +12,9 @@ public class AppState {
   private final StringProperty excelBestand = new SimpleStringProperty("");
   private final StringProperty templatesMap = new SimpleStringProperty("");
   private final StringProperty outputMap = new SimpleStringProperty("");
+
+  private final BooleanProperty verwijderOntbrekendeTemplates = new SimpleBooleanProperty(
+      false);
 
   private final ObservableList<ConfigEntry> regels = FXCollections
       .observableArrayList();
@@ -24,6 +29,18 @@ public class AppState {
 
   public StringProperty outputMapProperty() {
     return outputMap;
+  }
+
+  public BooleanProperty verwijderOntbrekendeTemplatesProperty() {
+    return verwijderOntbrekendeTemplates;
+  }
+
+  public boolean isVerwijderOntbrekendeTemplates() {
+    return verwijderOntbrekendeTemplates.get();
+  }
+
+  public void setVerwijderOntbrekendeTemplates(boolean v) {
+    verwijderOntbrekendeTemplates.set(v);
   }
 
   public ObservableList<ConfigEntry> getRegels() {
@@ -59,6 +76,7 @@ public class AppState {
     cfg.setExcelBestand(getExcelBestand());
     cfg.setTemplatesMap(getTemplatesMap());
     cfg.setOutputMap(getOutputMap());
+    cfg.setVerwijderOntbrekendeTemplates(isVerwijderOntbrekendeTemplates());
     cfg.setRegels(new java.util.ArrayList<>(regels));
     return cfg;
   }
@@ -67,6 +85,7 @@ public class AppState {
     setExcelBestand(cfg.getExcelBestand());
     setTemplatesMap(cfg.getTemplatesMap());
     setOutputMap(cfg.getOutputMap());
+    setVerwijderOntbrekendeTemplates(cfg.isVerwijderOntbrekendeTemplates());
     regels.setAll(cfg.getRegels());
   }
 }

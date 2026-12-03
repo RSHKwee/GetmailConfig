@@ -1,10 +1,32 @@
 package kwee.getmailconfig.gui;
 
+/**
+ * @formatter:off
+ * 
+ * ExcelVelocityApp   (bedrading + save/load + verwerking)
+ * ├── AppState       (gedeelde properties: paden + ObservableList<ConfigEntry>)
+ * ├── ConfigTab      (tab "Configuratie": paden + tabel + save/load-knoppen)
+ * └── VerwerkingTab  (tab "Verwerking": template-lijst + output-veld + 10 knoppen)
+ * 
+ * @formatter:on
+ */
+
 import javafx.application.Application;
-import javafx.concurrent.Task;
 import javafx.geometry.Insets;
+import javafx.geometry.Pos;
 import javafx.scene.Scene;
-import javafx.scene.control.*;
+import javafx.scene.control.Alert;
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.CheckMenuItem;
+import javafx.scene.control.Label;
+import javafx.scene.control.Menu;
+import javafx.scene.control.MenuBar;
+import javafx.scene.control.MenuItem;
+import javafx.scene.control.RadioMenuItem;
+import javafx.scene.control.Tab;
+import javafx.scene.control.TabPane;
+import javafx.scene.control.TextArea;
+import javafx.scene.control.ToggleGroup;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -12,27 +34,28 @@ import javafx.scene.layout.VBox;
 import javafx.stage.DirectoryChooser;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
-
-import java.util.ArrayList;
-import java.util.Set;
-import java.util.logging.Level;
-import java.util.logging.Logger;
-
-import java.awt.Desktop;
-import java.io.File;
-import java.io.IOException;
-
+import kwee.getmailconfig.library.MessageConstants;
 import kwee.getmailconfig.main.Main;
 import kwee.getmailconfig.main.UserSetting;
-import kwee.getmailconfig.library.MessageConstants;
-
 import kwee.library.ApplicationMessages;
 import kwee.library.FX.AboutWindow;
 import kwee.library.FX.JavaFXLogHandler;
 import kwee.library.FX.ShowPreferences;
-import kwee.logger.LoggerPrintErrStream;
-import kwee.logger.LoggerPrintOutStream;
 import kwee.logger.MyLogger;
+
+import java.awt.Desktop;
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 public class GuiLayout extends Application {
   private static final Logger LOGGER = MyLogger.getLogger();
@@ -53,61 +76,30 @@ public class GuiLayout extends Application {
   private String m_Logdir = "c:\\";
   private boolean m_toDisk = false;
 
-  private File m_templateFile = null;
-  private File m_excelFile = null;
-  private File m_outputFile = null;
+  private static final Path STANDAARD_CONFIG = Path
+      .of(System.getProperty("user.home"), ".excel-velocity", "config.json");
 
-  // UI-elementen
+  private final AppState state = new AppState();
+  private final Label statusLabel = new Label("Gereed");
   private TextArea logArea;
-  private Label statusLabel;
 
-  // Task-state
-  private Task<String> currentTask = null;
-  private Button outputButton;
-  private Button cancelButton;
-  private ProgressBar progressBar;
-
-  public static void main(String[] args) {
-    launch(args);
-  }
+  private VerwerkingTab verwerkingTab;
+  private File laatsteConfigBestand;
 
   @Override
-  public void start(Stage primaryStage) {
-    primaryStage.setTitle("Apache Velocity + Excel Generator");
-    m_param = UserSetting.getInstance();
-
-    m_templateFile = new File(m_param.get_TemplateFile());
-    m_excelFile = new File(m_param.get_ExcelFile());
-    m_outputFile = new File(m_param.get_OutputFile());
-
-    // Redirect Out- and Error stream to Logger
-    try {
-      LoggerPrintOutStream.redirectOutStreamToLogger(LOGGER, Level.WARNING);
-      LoggerPrintErrStream.redirectErrorStreamToLogger(LOGGER, Level.WARNING);
-    } catch (Exception e) {
-      // ignore
-    }
-
-    // Defaults
-    m_Language = m_param.get_Language();
-    LOGGER.log(Level.FINE, "m_param.get_Language: " + m_Language);
-    bundle = ApplicationMessages.getInstance();
-    bundle.changeLanguage(m_Language);
-    if ((m_Level == Level.FINE) || (m_Level == Level.FINER)
-        || (m_Level == Level.FINEST)) {
-      bundle.dumpBundle();
-    }
+  public void start(Stage stage) {
+    Runnable onSave = () -> opslaanConfiguratie(stage);
+    Runnable onLoad = () -> ladenConfiguratie(stage);
+    Runnable onTemplatesMapChanged = this::laadTemplatesUitMap;
 
     m_Logdir = m_param.get_LogDir();
     m_toDisk = m_param.is_toDisk();
 
-    // Eén TextArea voor zowel logger-output als eigen log(...)-berichten.
     logArea = new TextArea();
     logArea.setEditable(false);
     logArea.setPrefHeight(350);
     VBox.setVgrow(logArea, Priority.ALWAYS);
 
-    // Logger setup + JavaFX handler op dezelfde TextArea
     try {
       MyLogger.setup(m_Level, m_Logdir, m_toDisk);
       JavaFXLogHandler fxLogHandler = new JavaFXLogHandler(logArea);
@@ -118,281 +110,287 @@ public class GuiLayout extends Application {
       log("⚠️ Logger setup mislukt: " + e1.getMessage());
     }
 
-    // Menubar
-    MenuBar menubar = doTheMenuBar(primaryStage);
+    verwerkingTab = new VerwerkingTab(state, stage, this::startVerwerking,
+        onTemplatesMapChanged);
 
-    // Buttons & Labels
-    Label templateLabel = new Label("Template bestand:");
-    Button templateButton = new Button("Kies template (.vm/.txt)");
-    Label templatePath = new Label("Geen bestand gekozen");
+    ConfigTab configTab = new ConfigTab(state, stage, onSave, onLoad,
+        onTemplatesMapChanged);
 
-    Label excelLabel = new Label("Excel databron:");
-    Button excelButton = new Button("Kies Excel bestand (.xlsx/.xls)");
-    Label excelPath = new Label("Geen bestand gekozen");
+    ContextTab contextTab = new ContextTab(state, stage, onTemplatesMapChanged);
 
-    Label outputLabel = new Label("Output bestand:");
-    outputButton = new Button("Genereer en opslaan als...");
-    outputButton.setDisable(true);
+    TabPane tabs = new TabPane();
+    tabs.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
+    tabs.getTabs().addAll(new Tab("Context", contextTab.bouwInhoud()),
+        new Tab("Verwerking", verwerkingTab.bouwInhoud()),
+        new Tab("Configuratie", configTab.bouwInhoud()));
 
-    cancelButton = new Button("Annuleer");
-    cancelButton.setDisable(true);
-    cancelButton.setOnAction(e -> {
-      if (currentTask != null) {
-        currentTask.cancel();
-      }
-    });
+    VBox boxroot = new VBox(tabs, bouwStatusBar());
+    VBox.setVgrow(tabs, Priority.ALWAYS);
 
-    // Status + voortgang
-    statusLabel = new Label("Gereed.");
-    statusLabel.setMaxWidth(Double.MAX_VALUE);
-    HBox.setHgrow(statusLabel, Priority.ALWAYS);
+    MenuBar menubar = doTheMenuBar(stage);
 
-    progressBar = new ProgressBar(0);
-    progressBar.setPrefWidth(200);
-
-    HBox statusRow = new HBox(10, statusLabel, progressBar);
-    statusRow.setPadding(new Insets(0));
-
-    excelButton.setOnAction(e -> {
-      FileChooser fileChooser = new FileChooser();
-      if (m_excelFile != null && m_excelFile.getParentFile() != null) {
-        fileChooser.setInitialDirectory(m_excelFile.getParentFile());
-      } else if (m_templateFile != null
-          && m_templateFile.getParentFile() != null) {
-        fileChooser.setInitialDirectory(m_templateFile.getParentFile());
-      }
-
-      fileChooser.getExtensionFilters().add(new FileChooser.ExtensionFilter(
-          "Excel bestanden", "*.xlsx", "*.xls"));
-      File selected = fileChooser.showOpenDialog(primaryStage);
-      if (selected != null) {
-        m_excelFile = selected;
-        excelPath.setText(selected.getAbsolutePath());
-        m_param.set_ExcelFile(selected.getAbsolutePath());
-        m_param.save();
-        outputButton
-            .setDisable(!(m_templateFile != null && m_excelFile != null));
-      }
-    });
-
-    templateButton.setOnAction(e -> {
-      FileChooser fileChooser = new FileChooser();
-      if (m_templateFile != null && m_templateFile.getParentFile() != null) {
-        fileChooser.setInitialDirectory(m_templateFile.getParentFile());
-      } else if (m_excelFile != null && m_excelFile.getParentFile() != null) {
-        fileChooser.setInitialDirectory(m_excelFile.getParentFile());
-      }
-
-      fileChooser.getExtensionFilters().add(new FileChooser.ExtensionFilter(
-          "Velocity templates", "*.vm", "*.txt", "*.*"));
-      File selected = fileChooser.showOpenDialog(primaryStage);
-      if (selected != null) {
-        m_templateFile = selected;
-        templatePath.setText(selected.getAbsolutePath());
-        m_param.set_TemplateFile(selected.getAbsolutePath());
-        m_param.save();
-        outputButton
-            .setDisable(!(m_templateFile != null && m_excelFile != null));
-      }
-    });
-
-    outputButton.setOnAction(e -> onGenerateClicked(primaryStage));
-
-    VBox content = new VBox(15, excelLabel, excelButton, excelPath,
-        templateLabel, templateButton, templatePath, new Separator(),
-        outputLabel, new HBox(15, outputButton, cancelButton), statusRow);
-    content.setPadding(new Insets(15));
-//    VBox.setVgrow(logArea, Priority.ALWAYS);
-
-    // Initiele waarden tonen indien reeds bekend.
-    if (m_excelFile != null && m_excelFile.exists()) {
-      excelPath.setText(m_excelFile.getAbsolutePath());
-    }
-    if (m_templateFile != null && m_templateFile.exists()) {
-      templatePath.setText(m_templateFile.getAbsolutePath());
-    }
-    outputButton.setDisable(!(m_templateFile != null && m_excelFile != null));
-
-    // --- Root ---
     BorderPane root = new BorderPane();
     root.setTop(menubar);
-    root.setCenter(content);
+    root.setCenter(boxroot);
     root.setBottom(logArea);
-    Scene scene = new Scene(root, 720, 650);
 
-    primaryStage.setScene(scene);
-    primaryStage.setOnCloseRequest(ev -> {
-      if (currentTask != null && currentTask.isRunning()) {
-        currentTask.cancel();
+    Scene scene = new Scene(root, 1050, 800);
+    stage.setTitle("Excel → Velocity verwerking");
+    stage.setScene(scene);
+
+    if (Files.exists(STANDAARD_CONFIG)) {
+      try {
+        AppConfig cfg = ConfigService.load(STANDAARD_CONFIG.toFile());
+        state.vanuitConfig(cfg);
+        laatsteConfigBestand = STANDAARD_CONFIG.toFile();
+        statusLabel
+            .setText("Automatisch geladen: " + STANDAARD_CONFIG.getFileName());
+      } catch (IOException ex) {
+        statusLabel.setText(
+            "Kon standaardconfiguratie niet laden: " + ex.getMessage());
+      }
+    }
+
+    stage.setOnCloseRequest(ev -> {
+      try {
+        Files.createDirectories(STANDAARD_CONFIG.getParent());
+        ConfigService.save(state.naarConfig(), STANDAARD_CONFIG.toFile());
+      } catch (IOException ignored) {
       }
     });
-    primaryStage.show();
+
+    stage.show();
+  }
+
+  private HBox bouwStatusBar() {
+    HBox statusBar = new HBox(statusLabel);
+    statusBar.setPadding(new Insets(5, 10, 5, 10));
+    statusBar.setStyle("-fx-background-color: #e0e0e0;");
+    statusBar.setAlignment(Pos.CENTER_LEFT);
+    return statusBar;
   }
 
   /**
-   * Start de generatie-Task. De file chooser en UI-koppelingen blijven op de
-   * FX-thread; het zware werk gebeurt in de Task.
+   * Leest de templates-map RECURSIEF (incl. submappen) en voegt nieuwe
+   * .vm-bestanden toe aan de regels. Bestaande regels worden niet verwijderd,
+   * tenzij de optie "Verwijder regels met ontbrekende bestanden" aan staat.
+   * Vergelijking gebeurt op canoniek pad.
    */
-  private void onGenerateClicked(Stage primaryStage) {
-    if (m_templateFile == null || m_excelFile == null) {
-      LOGGER.log(Level.WARNING, "Eerst template én Excel bestand kiezen!");
+  private void laadTemplatesUitMap() {
+    String dir = state.getTemplatesMap();
+    if (dir == null || dir.isBlank()) {
+      return;
+    }
+    Path root = Path.of(dir);
+    if (!Files.isDirectory(root)) {
       return;
     }
 
-    FileChooser saver = new FileChooser();
-    if (m_outputFile != null && m_outputFile.getParentFile() != null) {
-      saver.setInitialDirectory(m_outputFile.getParentFile());
-    } else if (m_templateFile.getParentFile() != null) {
-      saver.setInitialDirectory(m_templateFile.getParentFile());
+    // === 1. Verzamel bestaande canonieke paden ===
+    Set<String> bestaand = new HashSet<>();
+    for (ConfigEntry ce : state.getRegels()) {
+      String t = ce.getTemplate();
+      if (t == null || t.isBlank()) {
+        continue;
+      }
+      Path p = Path.of(t);
+      if (!p.isAbsolute()) {
+        p = root.resolve(t);
+      }
+      try {
+        bestaand.add(p.toFile().getCanonicalPath());
+      } catch (IOException ex) {
+        bestaand.add(p.toAbsolutePath().toString());
+      }
     }
-    saver.getExtensionFilters()
-        .add(new FileChooser.ExtensionFilter("Tekstbestand", "*.txt", "*.*"));
-    saver.setInitialFileName(m_outputFile.getName());
 
-    File outputFile = saver.showSaveDialog(primaryStage);
-    if (outputFile == null) {
+    // === 2. Optioneel: regels met ontbrekende bestanden opruimen ===
+    if (state.isVerwijderOntbrekendeTemplates()) {
+      List<ConfigEntry> ontbrekend = new ArrayList<>();
+      for (ConfigEntry ce : state.getRegels()) {
+        String t = ce.getTemplate();
+        if (t == null || t.isBlank()) {
+          continue; // lege regels laten staan
+        }
+        Path p = Path.of(t);
+        if (!p.isAbsolute()) {
+          p = root.resolve(t);
+        }
+        if (!Files.exists(p)) {
+          ontbrekend.add(ce);
+        }
+      }
+      if (!ontbrekend.isEmpty()) {
+        Alert a = new Alert(Alert.AlertType.CONFIRMATION, ontbrekend.size()
+            + " regel(s) verwijzen naar niet-bestaande template-bestanden.\n"
+            + "Verwijderen?", ButtonType.YES, ButtonType.NO);
+        a.setHeaderText(null);
+        if (a.showAndWait().orElse(ButtonType.NO) == ButtonType.YES) {
+          state.getRegels().removeAll(ontbrekend);
+          LOGGER.log(Level.INFO, ontbrekend.size() + " regel(s) verwijderd");
+          statusLabel.setText(ontbrekend.size() + " regel(s) verwijderd");
+        }
+      }
+    }
+
+    // === 3. Recursief alle .vm-bestanden vinden ===
+    List<Path> gevonden;
+    try (Stream<Path> walk = Files.walk(root)) {
+      gevonden = walk.filter(Files::isRegularFile)
+          .filter(p -> p.getFileName().toString().toLowerCase().endsWith(".vm"))
+          .collect(Collectors.toList());
+    } catch (IOException ex) {
+      LOGGER.log(Level.SEVERE, "Fout bij inlezen templates: " + ex.getMessage(),
+          ex);
+      statusLabel.setText("Fout bij inlezen templates: " + ex.getMessage());
       return;
     }
 
-    m_param.set_OutputFile(outputFile.getAbsolutePath());
-    m_param.save();
-
-    final Task<String> task = createGenerateTask(outputFile);
-    currentTask = task;
-
-    // ---- Optie A: updateMessage -> statusLabel (geen logboek) ----
-    statusLabel.textProperty().bind(task.messageProperty());
-
-    // Voortgang: indeterminate tijdens Excel-lezen, daarna echt
-    progressBar.progressProperty().bind(task.progressProperty());
-
-    task.setOnSucceeded(ev -> {
-      progressBar.progressProperty().unbind();
-      progressBar.setProgress(1.0);
-      statusLabel.textProperty().unbind();
-      statusLabel.setText("✅ Klaar.");
-      String result = task.getValue();
-      LOGGER.log(Level.INFO, "Klaar. Grootte: "
-          + (result != null ? result.length() : 0) + " tekens");
-      finishTask();
-    });
-
-    task.setOnFailed(ev -> {
-      progressBar.progressProperty().unbind();
-      progressBar.setProgress(0);
-      statusLabel.textProperty().unbind();
-      statusLabel.setText("❌ Fout.");
-      Throwable ex = task.getException();
-      String msg = (ex != null) ? ex.getMessage() : "onbekend";
-      LOGGER.log(Level.SEVERE, "Fout bij genereren: " + msg, ex);
-      showAlert("Fout bij genereren", msg);
-      finishTask();
-    });
-
-    task.setOnCancelled(ev -> {
-      progressBar.progressProperty().unbind();
-      progressBar.setProgress(0);
-      statusLabel.textProperty().unbind();
-      statusLabel.setText("⏹️ Geannuleerd.");
-      LOGGER.log(Level.INFO, "Generatie geannuleerd");
-      finishTask();
-    });
-
-    outputButton.setDisable(true);
-    cancelButton.setDisable(false);
-
-    Thread t = new Thread(task, "velocity-generate");
-    t.setDaemon(true);
-    t.start();
-  }
-
-  private void finishTask() {
-    outputButton.setDisable(!(m_templateFile != null && m_excelFile != null));
-    cancelButton.setDisable(true);
-    currentTask = null;
-  }
-
-  /**
-   * Bouwt de Task die het zware werk doet.
-   *
-   * <p>
-   * Belangrijk onderscheid:
-   * </p>
-   * <ul>
-   * <li>{@code updateMessage(...)} → korte statusregel (statusLabel).</li>
-   * <li>{@code LOGGER.log(...)} → logboek (logArea via JavaFXLogHandler).</li>
-   * </ul>
-   */
-  private Task<String> createGenerateTask(File outputFile) {
-    return new Task<>() {
-      @Override
-      protected String call() throws Exception {
-        GenerationListener listener = new GenerationListener() {
-          @Override
-          public void status(String message) {
-            updateMessage(message);
-          }
-
-          @Override
-          public void progress(long done, long total) {
-            if (total <= 0) {
-              updateProgress(ProgressBar.INDETERMINATE_PROGRESS, 1);
-            } else {
-              updateProgress(done, total);
-            }
-          }
-
-          @Override
-          public boolean isCancelled() {
-            return GuiLayout.this.currentTask != null
-                && GuiLayout.this.currentTask.isCancelled();
-          }
-
-          @Override
-          public void log(String message) {
-            LOGGER.log(Level.INFO, message);
-          }
-        };
-
-        return GenerationService.generate(m_templateFile, m_excelFile,
-            outputFile, listener);
+    // === 4. Nieuwe templates toevoegen ===
+    int toegevoegd = 0;
+    for (Path p : gevonden) {
+      String canoniek;
+      try {
+        canoniek = p.toFile().getCanonicalPath();
+      } catch (IOException ex) {
+        canoniek = p.toAbsolutePath().toString();
       }
-    };
+      if (bestaand.contains(canoniek)) {
+        continue;
+      }
+      state.getRegels().add(new ConfigEntry(p.toAbsolutePath().toString(),
+          ConfigEntry.defaultOutputVoor(p.getFileName().toString()), true));
+      toegevoegd++;
+    }
+
+    if (verwerkingTab != null) {
+      verwerkingTab.ververs();
+    }
+    if (toegevoegd > 0) {
+      statusLabel.setText(
+          toegevoegd + " template(s) toegevoegd uit " + root.getFileName());
+      LOGGER.log(Level.INFO,
+          toegevoegd + " template(s) toegevoegd uit " + root);
+    }
   }
 
-  private void showAlert(String title, String content) {
-    Alert alert = new Alert(Alert.AlertType.ERROR);
-    alert.setTitle(title);
-    alert.setHeaderText(null);
-    alert.setContentText(content);
-    alert.showAndWait();
+  private void startVerwerking(int nummer) {
+    if (state.getExcelBestand().isBlank()) {
+      toonFout("Selecteer eerst een Excel bestand (tab Configuratie).");
+      return;
+    }
+    if (state.getTemplatesMap().isBlank()) {
+      toonFout("Selecteer eerst de templates map (tab Configuratie).");
+      return;
+    }
+    if (state.getOutputMap().isBlank()) {
+      toonFout("Selecteer eerst de output map (tab Configuratie).");
+      return;
+    }
+    if (state.getRegels().isEmpty()) {
+      toonFout("Voeg minimaal één configuratieregel toe (tab Configuratie).");
+      return;
+    }
+
+    ConfigEntry gekozen = verwerkingTab.getGekozenTemplate();
+
+    statusLabel.setText("Verwerking " + nummer + " gestart...");
+    LOGGER.log(Level.INFO, "=== Verwerking " + nummer + " ===");
+    LOGGER.log(Level.INFO, "Excel:     " + state.getExcelBestand());
+    LOGGER.log(Level.INFO, "Templates: " + state.getTemplatesMap());
+    LOGGER.log(Level.INFO, "Output:    " + state.getOutputMap());
+    if (gekozen != null) {
+      LOGGER.log(Level.INFO,
+          "Gefocust: " + gekozen.getTemplate() + " → " + gekozen.getOutput());
+    }
+    for (ConfigEntry ce : state.getRegels()) {
+      File templateFile = new File(ce.getTemplate());
+      if (!templateFile.isAbsolute()) {
+        templateFile = new File(state.getTemplatesMap(), ce.getTemplate());
+      }
+      LOGGER.log(Level.INFO,
+          String.format("  %s → %s (%s)", templateFile.getAbsolutePath(),
+              ce.getOutput(), ce.isEenBestand() ? "één bestand" : "per rij"));
+    }
+
+    // TODO: verwerkingsservice aanroepen met:
+    // state.getExcelBestand(), state.getTemplatesMap(),
+    // state.getOutputMap(), state.getRegels()
+
+    statusLabel.setText("Verwerking " + nummer + " gereed.");
   }
 
-  /**
-   * Log naar het logboek. Gaat via de Logger, dus de JavaFXLogHandler schrijft
-   * thread-safe naar de logArea. Ook op de FX-thread veilig.
-   */
+  private void toonFout(String msg) {
+    Alert a = new Alert(Alert.AlertType.WARNING, msg, ButtonType.OK);
+    a.setHeaderText(null);
+    a.showAndWait();
+  }
+
+  private void opslaanConfiguratie(Stage stage) {
+    FileChooser fc = new FileChooser();
+    fc.setTitle("Configuratie opslaan");
+    fc.getExtensionFilters()
+        .add(new FileChooser.ExtensionFilter("JSON", "*.json"));
+    if (laatsteConfigBestand != null
+        && laatsteConfigBestand.getParentFile() != null) {
+      fc.setInitialDirectory(laatsteConfigBestand.getParentFile());
+      fc.setInitialFileName(laatsteConfigBestand.getName());
+    } else {
+      fc.setInitialFileName("config.json");
+    }
+    File f = fc.showSaveDialog(stage);
+    if (f == null) {
+      return;
+    }
+    if (!f.getName().toLowerCase().endsWith(".json")) {
+      f = new File(f.getAbsolutePath() + ".json");
+    }
+    try {
+      ConfigService.save(state.naarConfig(), f);
+      laatsteConfigBestand = f;
+      statusLabel.setText("Configuratie opgeslagen: " + f.getName());
+    } catch (IOException ex) {
+      new Alert(Alert.AlertType.ERROR, "Opslaan mislukt: " + ex.getMessage(),
+          ButtonType.OK).showAndWait();
+    }
+  }
+
+  private void ladenConfiguratie(Stage stage) {
+    FileChooser fc = new FileChooser();
+    fc.setTitle("Configuratie laden");
+    fc.getExtensionFilters()
+        .add(new FileChooser.ExtensionFilter("JSON", "*.json"));
+    if (laatsteConfigBestand != null
+        && laatsteConfigBestand.getParentFile() != null) {
+      fc.setInitialDirectory(laatsteConfigBestand.getParentFile());
+    }
+    File f = fc.showOpenDialog(stage);
+    if (f == null) {
+      return;
+    }
+    try {
+      AppConfig cfg = ConfigService.load(f);
+      state.vanuitConfig(cfg);
+      laatsteConfigBestand = f;
+      statusLabel.setText("Configuratie geladen: " + f.getName());
+    } catch (IOException ex) {
+      new Alert(Alert.AlertType.ERROR, "Laden mislukt: " + ex.getMessage(),
+          ButtonType.OK).showAndWait();
+    }
+  }
+
   private void log(String msg) {
     LOGGER.log(Level.INFO, msg);
   }
 
-  // Menubar
   private int il = 0;
 
-  /**
-   * Opbouwen menu balk
-   * 
-   * @param primaryStage
-   * @return Menubalk
-   */
   private MenuBar doTheMenuBar(Stage primaryStage) {
     MenuBar menuBar = new MenuBar();
 
-    // Settings Menu
     Menu mnSettings = new Menu(bundle.getMessage(MessageConstants.C_Settings));
     mnSettings.setDisable(false);
 
-    // Loglevel:
     Menu mntmLoglevel = new Menu(
         bundle.getMessage(MessageConstants.C_Loglevel));
     ToggleGroup toggleGroup = new ToggleGroup();
@@ -421,7 +419,6 @@ public class GuiLayout extends Application {
     });
     mnSettings.getItems().add(mntmLoglevel);
 
-    // Language
     ToggleGroup toggleLanguagesGroup = new ToggleGroup();
     Set<String> langs = bundle.getTranslations();
     Menu mntmLanguages = new Menu("Languages");
@@ -446,7 +443,6 @@ public class GuiLayout extends Application {
     });
     mnSettings.getItems().add(mntmLanguages);
 
-    // Logfiles
     CheckMenuItem checkMenuItem = new CheckMenuItem("Logfiles");
     checkMenuItem.setOnAction(_ -> {
       DirectoryChooser directoryChooser = new DirectoryChooser();
@@ -473,7 +469,6 @@ public class GuiLayout extends Application {
     });
     mnSettings.getItems().add(checkMenuItem);
 
-    // Stored preferences
     MenuItem menuPreferences = new MenuItem("Preferences");
     menuPreferences.setOnAction(_ -> {
       ShowPreferences showPref = new ShowPreferences(UserSetting.NodePrefName);
@@ -481,7 +476,6 @@ public class GuiLayout extends Application {
     });
     mnSettings.getItems().add(menuPreferences);
 
-    // Menu "?" and Help
     Menu questMenu = new Menu("?");
     MenuItem menuHelp = new MenuItem("Help");
     menuHelp.setOnAction(_ -> {
@@ -500,7 +494,6 @@ public class GuiLayout extends Application {
     });
     questMenu.getItems().add(menuHelp);
 
-    // About
     MenuItem menuAbout = new MenuItem(
         bundle.getMessage(MessageConstants.C_About));
     menuAbout.setOnAction(_ -> {
@@ -510,18 +503,16 @@ public class GuiLayout extends Application {
     });
     questMenu.getItems().add(menuAbout);
 
-    // MenuBar build up
     menuBar.getMenus().addAll(mnSettings, questMenu);
     return menuBar;
   }
 
-  /**
-   * Restart GUI for Language change purpose...
-   *
-   * @param primaryStage Stage
-   */
   private void restartGUI(Stage primaryStage) {
     primaryStage.close();
     start(new Stage());
+  }
+
+  public static void main(String[] args) {
+    launch(args);
   }
 }
