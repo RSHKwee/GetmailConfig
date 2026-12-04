@@ -21,7 +21,7 @@ public class MainCmd {
     // String rootdir = "./src/main/resources"; D:\Dev\LocalGit\GetmailConfig
     String rootdir = String.join(File.separator, "D:", "Dev", "LocalGit",
         "GetmailConfig");
-    String templDir = rootdir + File.separator + "templates";
+    String templDir = rootdir + File.separator + "OldTemplates";
     String dataDir = rootdir + File.separator + "data" + File.separator;
     String outputDirectory = rootdir + File.separator
         + String.join(File.separator, ".", "output_org");
