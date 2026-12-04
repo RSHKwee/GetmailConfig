@@ -23,6 +23,12 @@ import jakarta.mail.Store;
  * Leest accounts uit Excel, haalt per account de IMAP-folderstructuur op en
  * genereert op basis van een Velocity-template één samengevoegd bestand (en
  * optioneel per account een {@code .tree}-bestand).
+ *
+ * <p>
+ * De folderstructuur wordt hiërarchisch aangeboden: elke {@link FolderInfo}
+ * heeft een {@code subfolders}-lijst. Templates kunnen daarmee recursief werken
+ * via een Velocity-macro.
+ * </p>
  */
 public class AccountMigrator {
 
@@ -126,7 +132,10 @@ public class AccountMigrator {
       List<FolderInfo> folders = new ArrayList<>();
       Folder rootFolder = store.getDefaultFolder();
       for (Folder folder : rootFolder.list()) {
-        collectFolderInfo(folder, folders);
+        FolderInfo info = collectFolderInfo(folder);
+        if (info != null) {
+          folders.add(info);
+        }
       }
 
       context.put("account", account);
@@ -143,7 +152,7 @@ public class AccountMigrator {
           template.merge(context, writer);
         }
       }
-    } catch (Exception e) {
+    } catch (MessagingException e) {
       throw new IOException("IMAP-fout voor " + account.getEmail(), e);
     } finally {
       if (store != null) {
@@ -158,37 +167,64 @@ public class AccountMigrator {
     return context;
   }
 
-  private void collectFolderInfo(Folder folder, List<FolderInfo> folders)
+  /**
+   * Verzamelt folderinformatie recursief. Geeft {@code null} als de folder geen
+   * berichten kan bevatten én geen submappen heeft (dan is er niets
+   * interessants om te tonen).
+   */
+  private FolderInfo collectFolderInfo(Folder folder)
       throws MessagingException {
+
     boolean wasOpen = false;
+    boolean holdsMessages = (folder.getType() & Folder.HOLDS_MESSAGES) != 0;
+
+    FolderInfo info = new FolderInfo();
+    info.setFullName(folder.getFullName());
+
     try {
-      if ((folder.getType() & Folder.HOLDS_MESSAGES) != 0) {
+      if (holdsMessages) {
         wasOpen = folder.isOpen();
         if (!wasOpen) {
           folder.open(Folder.READ_ONLY);
         }
-        FolderInfo info = new FolderInfo();
-        info.setFullName(folder.getFullName());
         info.setTotalMessages(folder.getMessageCount());
         info.setUnreadMessages(folder.getUnreadMessageCount());
-        info.setHasSubfolders(folder.list().length > 0);
-        folders.add(info);
       }
+
+      // Submappen recursief
+      List<FolderInfo> subs = new ArrayList<>();
       for (Folder sub : folder.list()) {
-        collectFolderInfo(sub, folders);
+        FolderInfo subInfo = collectFolderInfo(sub);
+        if (subInfo != null) {
+          subs.add(subInfo);
+        }
       }
+      info.setSubfolders(subs);
+      info.setHasSubfolders(!subs.isEmpty());
+
     } finally {
       if (!wasOpen && folder.isOpen()) {
         folder.close(false);
       }
     }
+
+    // Folder zonder berichten en zonder submappen: overslaan
+    if (!holdsMessages && info.getSubfolders().isEmpty()) {
+      return null;
+    }
+    return info;
   }
+
+  // ------------------------------------------------------------------
+  // FolderInfo (uitgebreid met subfolders)
+  // ------------------------------------------------------------------
 
   public static class FolderInfo {
     private String fullName;
     private int totalMessages;
     private int unreadMessages;
     private boolean hasSubfolders;
+    private List<FolderInfo> subfolders = new ArrayList<>();
 
     public String getFullName() {
       return fullName;
@@ -206,6 +242,10 @@ public class AccountMigrator {
       return hasSubfolders;
     }
 
+    public List<FolderInfo> getSubfolders() {
+      return subfolders;
+    }
+
     public void setFullName(String fullName) {
       this.fullName = fullName;
     }
@@ -220,6 +260,10 @@ public class AccountMigrator {
 
     public void setHasSubfolders(boolean hasSubfolders) {
       this.hasSubfolders = hasSubfolders;
+    }
+
+    public void setSubfolders(List<FolderInfo> subfolders) {
+      this.subfolders = subfolders != null ? subfolders : new ArrayList<>();
     }
   }
 }

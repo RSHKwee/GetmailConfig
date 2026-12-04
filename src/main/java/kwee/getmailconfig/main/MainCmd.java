@@ -11,6 +11,7 @@ import kwee.getmailconfig.library.CancelledException;
 import kwee.getmailconfig.library.GenerationListener;
 import kwee.getmailconfig.library.MailCheckAndClean;
 import kwee.getmailconfig.library.MailMover;
+import kwee.library.FileUtils;
 
 public class MainCmd {
   public static UserSetting m_param = new UserSetting();
@@ -21,7 +22,7 @@ public class MainCmd {
     String templDir = rootdir + File.separator + "templates";
     String dataDir = rootdir + File.separator + "data" + File.separator;
     String outputDirectory = rootdir + File.separator
-        + String.join(File.separator, ".", "output_org");
+        + String.join(File.separator, ".", "output_new");
 
     String dataXlsx = "GetmailData.xlsx";
     String templateNaam;
@@ -41,6 +42,7 @@ public class MainCmd {
     String excelPad = dataDir + dataXlsx;
     File excelFile = new File(excelPad);
     File outDir = new File(outputDirectory);
+    FileUtils.checkCreateDirectory(outputDirectory);
 
     if (b_accountConfig) {
       try {
