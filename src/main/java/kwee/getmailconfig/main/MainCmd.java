@@ -9,6 +9,7 @@ import kwee.getmailconfig.library.AccountMigrator;
 import kwee.getmailconfig.library.ExcelTemplateGenerator;
 import kwee.getmailconfig.library.MailCheckAndClean;
 import kwee.getmailconfig.library.MailMover;
+import kwee.library.FileUtils;
 
 public class MainCmd {
   public static UserSetting m_param = new UserSetting();
@@ -24,6 +25,7 @@ public class MainCmd {
     String dataDir = rootdir + File.separator + "data" + File.separator;
     String outputDirectory = rootdir + File.separator
         + String.join(File.separator, ".", "output_org");
+    FileUtils.checkCreateDirectory(outputDirectory);
 
     String dataXlsx = "GetmailData.xlsx";
     String templateNaam = "mbsyncPassw.vm";
