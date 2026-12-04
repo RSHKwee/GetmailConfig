@@ -16,7 +16,7 @@ Total unread: #set( $unread = 0 )#foreach( $f in $folders )#set( $unread = $unre
 [IMAP_HIERARCHY]
 #macro( displayHierarchy $folderList $prefix )
 #foreach( $folder in $folderList )
-${prefix}${folder.fullName}
+${prefix}${folder.fullName} (${folder.totalMessages} berichten, ${folder.unreadMessages} ongelezen)
 #if( $folder.hasSubfolders )
 #displayHierarchy( $folder.subfolders "${prefix}  " )
 #end

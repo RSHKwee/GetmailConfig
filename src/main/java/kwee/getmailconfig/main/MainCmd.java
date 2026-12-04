@@ -2,6 +2,8 @@ package kwee.getmailconfig.main;
 
 import java.io.File;
 import java.util.List;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 import kwee.getmailconfig.gui.GenerationService;
 import kwee.getmailconfig.gui.GenerationService.CombinedMode;
@@ -12,8 +14,10 @@ import kwee.getmailconfig.library.GenerationListener;
 import kwee.getmailconfig.library.MailCheckAndClean;
 import kwee.getmailconfig.library.MailMover;
 import kwee.library.FileUtils;
+import kwee.logger.MyLogger;
 
 public class MainCmd {
+  private static final Logger LOGGER = MyLogger.getLogger();
   public static UserSetting m_param = new UserSetting();
 
   public static void main(String[] args) {
@@ -50,8 +54,9 @@ public class MainCmd {
         mig.generateAccountFile(templDir, "imap-folder-tree.vm",
             outputDirectory, "summary.tree", false, listener);
       } catch (Exception e) {
-        System.err.println("Fout bij genereren: " + e.getMessage());
-        e.printStackTrace();
+        LOGGER.log(Level.INFO,
+            "Fout bij genereren: summary.tree, " + e.getMessage());
+        // e.printStackTrace();
       }
     }
 
@@ -61,8 +66,9 @@ public class MainCmd {
         mig.generateAccountFile(templDir, "acl_dovecot.vm", outputDirectory,
             "doveAdmAcl.sh", true, listener);
       } catch (Exception e) {
-        System.err.println("Fout bij genereren: " + e.getMessage());
-        e.printStackTrace();
+        LOGGER.log(Level.INFO,
+            "Fout bij genereren: acl_dovecot.vm, " + e.getMessage());
+        // e.printStackTrace();
       }
     }
 
@@ -80,10 +86,10 @@ public class MainCmd {
             + File.separator + "Mbsync" + File.separator + "mbsyncPassw.vm");
         List<File> files = GenerationService.generatePerRow(tmpl, excelFile,
             opts, listener);
-        System.out.println(files);
+        LOGGER.log(Level.INFO, files.toString());
       } catch (Exception e) {
-        System.err.println("Fout bij genereren: " + e.getMessage());
-        e.printStackTrace();
+        LOGGER.log(Level.INFO, "Fout bij genereren: Mbsync, " + e.getMessage());
+        // e.printStackTrace();
       }
     }
 
@@ -97,8 +103,9 @@ public class MainCmd {
         GenerationService.generateCombinedPerRow(tmpl, excelFile,
             new File(outDir, ".mbsyncrc"), opts, listener);
       } catch (Exception e) {
-        System.err.println("Fout bij genereren: " + e.getMessage());
-        e.printStackTrace();
+        LOGGER.log(Level.INFO,
+            "Fout bij genereren: .mbsyncrc, " + e.getMessage());
+        // e.printStackTrace();
       }
     }
 
@@ -112,8 +119,9 @@ public class MainCmd {
         GenerationService.generateCombinedPerRow(tmpl, excelFile,
             new File(outDir, "test.mbsyncrc"), opts, listener);
       } catch (Exception e) {
-        System.err.println("Fout bij genereren: " + e.getMessage());
-        e.printStackTrace();
+        LOGGER.log(Level.INFO,
+            "Fout bij genereren: test.mbsyncrc, " + e.getMessage());
+        // e.printStackTrace();
       }
     }
 
@@ -127,8 +135,9 @@ public class MainCmd {
         GenerationService.generateCombinedPerRow(tmpl, excelFile,
             new File(outDir, "maildirs.sh"), opts, listener);
       } catch (Exception e) {
-        System.err.println("Fout bij genereren: " + e.getMessage());
-        e.printStackTrace();
+        LOGGER.log(Level.INFO,
+            "Fout bij genereren: maildirs.sh, " + e.getMessage());
+        // e.printStackTrace();
       }
     }
 
@@ -142,8 +151,9 @@ public class MainCmd {
         GenerationService.generateCombinedPerRow(tmpl, excelFile,
             new File(outDir, "sasl_passwd"), opts, listener);
       } catch (Exception e) {
-        System.err.println("Fout bij genereren: " + e.getMessage());
-        e.printStackTrace();
+        LOGGER.log(Level.INFO,
+            "Fout bij genereren: sasl_passwd, " + e.getMessage());
+        // e.printStackTrace();
       }
     }
 
@@ -157,8 +167,9 @@ public class MainCmd {
         GenerationService.generateCombinedPerRow(tmpl, excelFile,
             new File(outDir, "sender_relay"), opts, listener);
       } catch (Exception e) {
-        System.err.println("Fout bij genereren: " + e.getMessage());
-        e.printStackTrace();
+        LOGGER.log(Level.INFO,
+            "Fout bij genereren: sender_relay, " + e.getMessage());
+        // \ e.printStackTrace();
       }
     }
 
@@ -167,8 +178,9 @@ public class MainCmd {
         MailMover mover = new MailMover(excelPad, false);
         mover.checkPorviders();
       } catch (Exception e) {
-        System.err.println("Fout bij genereren: " + e.getMessage());
-        e.printStackTrace();
+        LOGGER.log(Level.INFO,
+            "Fout bij genereren: MailMover, " + e.getMessage());
+        // e.printStackTrace();
       }
     }
     if (b_mailCheck) {
@@ -176,11 +188,12 @@ public class MainCmd {
         MailCheckAndClean mailCheck = new MailCheckAndClean(excelPad);
         mailCheck.checkPorviders();
       } catch (Exception e) {
-        System.err.println("Fout bij genereren: " + e.getMessage());
-        e.printStackTrace();
+        LOGGER.log(Level.INFO,
+            "Fout bij genereren: MailCheckAndClean, " + e.getMessage());
+        // e.printStackTrace();
       }
     }
 
-    System.out.println("Klaar. ");
+    LOGGER.log(Level.INFO, "Klaar. ");
   }
 }

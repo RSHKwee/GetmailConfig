@@ -10,6 +10,8 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Properties;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 import org.apache.velocity.Template;
 import org.apache.velocity.VelocityContext;
@@ -18,6 +20,7 @@ import org.apache.velocity.app.VelocityEngine;
 import jakarta.mail.Folder;
 import jakarta.mail.MessagingException;
 import jakarta.mail.Store;
+import kwee.logger.MyLogger;
 
 /**
  * Leest accounts uit Excel, haalt per account de IMAP-folderstructuur op en
@@ -31,6 +34,7 @@ import jakarta.mail.Store;
  * </p>
  */
 public class AccountMigrator {
+  private static final Logger LOGGER = MyLogger.getLogger();
 
   private final List<Account> accounts;
 
@@ -70,10 +74,11 @@ public class AccountMigrator {
 
     VelocityEngine ve = buildVelocityEngine(templatePath);
     Template template = ve.getTemplate(templateName, "UTF-8");
-    listener.log("Template geladen: " + templateName);
+    LOGGER.log(Level.INFO, "Template geladen: " + templateName);
 
     File combinedOutput = new File(outDir, outputFileName);
-    listener.status("💾 Schrijven naar " + combinedOutput.getAbsolutePath());
+    LOGGER.log(Level.INFO,
+        "💾 Schrijven naar " + combinedOutput.getAbsolutePath());
 
     try (Writer writer = new OutputStreamWriter(
         new FileOutputStream(combinedOutput), StandardCharsets.UTF_8)) {
@@ -87,16 +92,21 @@ public class AccountMigrator {
         listener.status("⚙️ Account " + (done + 1) + " / " + accounts.size()
             + ": " + account.getEmail());
 
-        VelocityContext context = buildContextForAccount(account, template,
-            outDir, summaryOnly, listener);
-        template.merge(context, writer);
+        try {
+          VelocityContext context = buildContextForAccount(account, template,
+              outDir, summaryOnly, listener);
+          template.merge(context, writer);
+        } catch (IOException e) {
+          // Eén account faalt: log, ga door met de volgende
+          listener.log("⚠️ Overgeslagen: " + account.getEmail() + " — "
+              + e.getMessage());
+        }
 
         done++;
         listener.progress(done, total);
       }
     }
-
-    listener.status("✅ Klaar: " + combinedOutput.getAbsolutePath());
+    LOGGER.log(Level.INFO, "✅ Klaar: " + combinedOutput.getAbsolutePath());
   }
 
   /** Backwards-compatible overload zonder listener. */
@@ -120,7 +130,7 @@ public class AccountMigrator {
       Template template, File outDir, boolean summaryOnly,
       GenerationListener listener) throws IOException {
 
-    listener.log("Verwerken: " + account.getEmail());
+    LOGGER.log(Level.INFO, "Verwerken: " + account.getEmail());
     VelocityContext context = new VelocityContext();
 
     Store store = null;
@@ -146,7 +156,8 @@ public class AccountMigrator {
         String treeName = account.getImapHost() + " " + account.getEmail()
             + ".tree";
         File treeFile = new File(outDir, treeName);
-        listener.log("  -> " + treeFile.getAbsolutePath() + " genereren");
+        LOGGER.log(Level.INFO,
+            "  -> " + treeFile.getAbsolutePath() + " genereren");
         try (Writer writer = new OutputStreamWriter(
             new FileOutputStream(treeFile), StandardCharsets.UTF_8)) {
           template.merge(context, writer);
@@ -159,7 +170,7 @@ public class AccountMigrator {
         try {
           store.close();
         } catch (MessagingException e) {
-          listener.log("Waarschuwing: kon store niet sluiten voor "
+          LOGGER.log(Level.INFO, "Waarschuwing: kon store niet sluiten voor "
               + account.getEmail() + ": " + e.getMessage());
         }
       }

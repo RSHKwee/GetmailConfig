@@ -1,1 +1,3 @@
-${RetrieverUser}  [${RetrieverServer}]:587
+#foreach($row in $rows)
+$row.get("RetrieverUser")  [$row.get("RetrieverServer")]:587
+#end

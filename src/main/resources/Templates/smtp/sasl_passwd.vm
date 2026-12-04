@@ -1,1 +1,3 @@
-${RetrieverUser} ${RetrieverUser}:${RetrieverPassword}
+#foreach($row in $rows)
+$row.get("RetrieverUser") $row.get("RetrieverUser"):$row.get("RetrieverPassword")
+#end

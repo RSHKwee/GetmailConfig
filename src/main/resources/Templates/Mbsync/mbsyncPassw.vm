@@ -1,1 +1,1 @@
-${RetrieverPassword}
+$row.get("RetrieverPassword")
