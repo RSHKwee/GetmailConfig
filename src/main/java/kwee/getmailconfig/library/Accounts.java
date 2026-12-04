@@ -1,22 +1,26 @@
 package kwee.getmailconfig.library;
 
+import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * Leest accounts uit een Excel-bestand en zet ze om naar
+ * {@link Account}-objecten.
+ */
 public class Accounts {
-  List<Map<String, String>> excelData;
 
-  public Accounts(String excelPad) {
-    ExcelLezer excel;
-    try {
-      excel = new ExcelLezer(excelPad);
-      excelData = excel.getExcelData();
-    } catch (IOException e) {
-      // TODO Auto-generated catch block
-      e.printStackTrace();
-    }
+  private final List<Map<String, String>> excelData;
+
+  public Accounts(String excelPad) throws IOException {
+    this(new File(excelPad), GenerationListener.NONE);
+  }
+
+  public Accounts(File excelFile, GenerationListener listener)
+      throws IOException {
+    this.excelData = new ExcelLezer(excelFile, listener).getExcelData();
   }
 
   public List<Map<String, String>> getExceldata() {
@@ -24,8 +28,7 @@ public class Accounts {
   }
 
   public List<Account> readAccountsFromExcel() {
-    List<Account> Accounts = new ArrayList<Account>();
-    int rijNummer = 1;
+    List<Account> accounts = new ArrayList<>();
     for (Map<String, String> rijData : excelData) {
       String email = "";
       String password = "";
@@ -33,30 +36,30 @@ public class Accounts {
       String destination = "";
       String provider = "";
       boolean ssl = true;
+
       for (Map.Entry<String, String> entry : rijData.entrySet()) {
-        if (entry.getKey().toUpperCase().contains("RETRIEVERSERVER")) {
-          imapHost = entry.getValue();
+        String key = entry.getKey().toUpperCase();
+        String value = entry.getValue();
+        if (key.contains("RETRIEVERSERVER")) {
+          imapHost = value;
         }
-        if (entry.getKey().toUpperCase().contains("RETRIEVERPASSWORD")) {
-          password = entry.getValue();
+        if (key.contains("RETRIEVERPASSWORD")) {
+          password = value;
         }
-        if (entry.getKey().toUpperCase().contains("RETRIEVERUSER")) {
-          email = entry.getValue();
+        if (key.contains("RETRIEVERUSER")) {
+          email = value;
         }
-        if (entry.getKey().toUpperCase().contains("RETRIEVERTYPE")) {
-          if (entry.getValue().contains("SSL")) {
-            ssl = true;
-          } else {
-            ssl = false;
-          }
+        if (key.contains("RETRIEVERTYPE")) {
+          ssl = value.contains("SSL");
         }
-        if (entry.getKey().toUpperCase().contains("DESTINATIONADRESS")) {
-          destination = entry.getValue();
+        if (key.contains("DESTINATIONADRESS")) {
+          destination = value;
         }
-        if (entry.getKey().toUpperCase().contains("PREFIX")) {
-          provider = entry.getValue();
+        if (key.contains("PREFIX")) {
+          provider = value;
         }
       }
+
       Account account = new Account();
       account.setEmail(email);
       account.setImapHost(imapHost);
@@ -64,10 +67,8 @@ public class Accounts {
       account.setSsl(ssl);
       account.setDestination(destination);
       account.setProvider(provider);
-      Accounts.add(account);
-      rijNummer++;
+      accounts.add(account);
     }
-    return Accounts;
+    return accounts;
   }
-
 }

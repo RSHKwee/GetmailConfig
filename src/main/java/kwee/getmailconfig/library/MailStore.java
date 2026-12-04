@@ -1,14 +1,24 @@
 package kwee.getmailconfig.library;
 
 import java.util.Properties;
+
+import jakarta.mail.MessagingException;
 import jakarta.mail.Session;
 import jakarta.mail.Store;
 
-public class MailStore {
-  static public Store getMailStore(Account account) throws Exception {
-    // System.out.println("Verwerken: " + account.getEmail());
+/**
+ * Maakt een IMAP/IMAPS {@link Store} op basis van een {@link Account}.
+ */
+public final class MailStore {
 
-    // Verbind met IMAP server
+  private MailStore() {
+  }
+
+  /**
+   * Bouwt een niet-verbonden Store. De aanroeper moet zelf
+   * {@code store.connect(...)} doen en de store sluiten.
+   */
+  public static Store getMailStore(Account account) throws MessagingException {
     Properties props = new Properties();
     props.setProperty("mail.imap.host", account.getImapHost());
 
@@ -16,6 +26,7 @@ public class MailStore {
       props.setProperty("mail.store.protocol", "imaps");
       props.setProperty("mail.imap.port", "993");
       props.setProperty("mail.imap.starttls.enable", "true");
+      props.setProperty("mail.imap.ssl.enable", "true");
     } else {
       props.setProperty("mail.store.protocol", "imap");
       props.setProperty("mail.imap.port", "143");
@@ -24,7 +35,6 @@ public class MailStore {
     }
 
     Session session = Session.getInstance(props);
-    Store store = session.getStore();
-    return store;
+    return session.getStore();
   }
 }

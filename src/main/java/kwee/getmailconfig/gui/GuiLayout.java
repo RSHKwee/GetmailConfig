@@ -1,17 +1,7 @@
 package kwee.getmailconfig.gui;
 
-/**
- * @formatter:off
- * 
- * ExcelVelocityApp   (bedrading + save/load + verwerking)
- * ├── AppState       (gedeelde properties: paden + ObservableList<ConfigEntry>)
- * ├── ConfigTab      (tab "Configuratie": paden + tabel + save/load-knoppen)
- * └── VerwerkingTab  (tab "Verwerking": template-lijst + output-veld + 10 knoppen)
- * 
- * @formatter:on
- */
-
 import javafx.application.Application;
+import javafx.concurrent.Task;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
@@ -34,6 +24,9 @@ import javafx.scene.layout.VBox;
 import javafx.stage.DirectoryChooser;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
+import kwee.getmailconfig.gui.GenerationService.PerRowOptions;
+import kwee.getmailconfig.library.CancelledException;
+import kwee.getmailconfig.library.GenerationListener;
 import kwee.getmailconfig.library.MessageConstants;
 import kwee.getmailconfig.main.Main;
 import kwee.getmailconfig.main.UserSetting;
@@ -52,6 +45,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
@@ -174,7 +168,6 @@ public class GuiLayout extends Application {
    * Leest de templates-map RECURSIEF (incl. submappen) en voegt nieuwe
    * .vm-bestanden toe aan de regels. Bestaande regels worden niet verwijderd,
    * tenzij de optie "Verwijder regels met ontbrekende bestanden" aan staat.
-   * Vergelijking gebeurt op canoniek pad.
    */
   private void laadTemplatesUitMap() {
     String dir = state.getTemplatesMap();
@@ -186,7 +179,6 @@ public class GuiLayout extends Application {
       return;
     }
 
-    // === 1. Verzamel bestaande canonieke paden ===
     Set<String> bestaand = new HashSet<>();
     for (ConfigEntry ce : state.getRegels()) {
       String t = ce.getTemplate();
@@ -204,13 +196,12 @@ public class GuiLayout extends Application {
       }
     }
 
-    // === 2. Optioneel: regels met ontbrekende bestanden opruimen ===
     if (state.isVerwijderOntbrekendeTemplates()) {
       List<ConfigEntry> ontbrekend = new ArrayList<>();
       for (ConfigEntry ce : state.getRegels()) {
         String t = ce.getTemplate();
         if (t == null || t.isBlank()) {
-          continue; // lege regels laten staan
+          continue;
         }
         Path p = Path.of(t);
         if (!p.isAbsolute()) {
@@ -233,7 +224,6 @@ public class GuiLayout extends Application {
       }
     }
 
-    // === 3. Recursief alle .vm-bestanden vinden ===
     List<Path> gevonden;
     try (Stream<Path> walk = Files.walk(root)) {
       gevonden = walk.filter(Files::isRegularFile)
@@ -246,7 +236,6 @@ public class GuiLayout extends Application {
       return;
     }
 
-    // === 4. Nieuwe templates toevoegen ===
     int toegevoegd = 0;
     for (Path p : gevonden) {
       String canoniek;
@@ -274,6 +263,10 @@ public class GuiLayout extends Application {
     }
   }
 
+  /**
+   * Start een verwerking op basis van de huidige configuratie. Het zware werk
+   * gebeurt in een Task; de UI blijft responsief.
+   */
   private void startVerwerking(int nummer) {
     if (state.getExcelBestand().isBlank()) {
       toonFout("Selecteer eerst een Excel bestand (tab Configuratie).");
@@ -292,32 +285,115 @@ public class GuiLayout extends Application {
       return;
     }
 
-    ConfigEntry gekozen = verwerkingTab.getGekozenTemplate();
+    final File excelFile = new File(state.getExcelBestand());
+    final File outputRoot = new File(state.getOutputMap());
+    final String templatesMap = state.getTemplatesMap();
+    final List<ConfigEntry> regels = new ArrayList<>(state.getRegels());
 
     statusLabel.setText("Verwerking " + nummer + " gestart...");
     LOGGER.log(Level.INFO, "=== Verwerking " + nummer + " ===");
-    LOGGER.log(Level.INFO, "Excel:     " + state.getExcelBestand());
-    LOGGER.log(Level.INFO, "Templates: " + state.getTemplatesMap());
-    LOGGER.log(Level.INFO, "Output:    " + state.getOutputMap());
-    if (gekozen != null) {
-      LOGGER.log(Level.INFO,
-          "Gefocust: " + gekozen.getTemplate() + " → " + gekozen.getOutput());
-    }
-    for (ConfigEntry ce : state.getRegels()) {
-      File templateFile = new File(ce.getTemplate());
-      if (!templateFile.isAbsolute()) {
-        templateFile = new File(state.getTemplatesMap(), ce.getTemplate());
+    LOGGER.log(Level.INFO, "Excel:     " + excelFile.getAbsolutePath());
+    LOGGER.log(Level.INFO, "Templates: " + templatesMap);
+    LOGGER.log(Level.INFO, "Output:    " + outputRoot.getAbsolutePath());
+
+    // Holder zodat de listener de Task kan bereiken zonder Task.this.
+    final AtomicReference<Task<String>> taskRef = new AtomicReference<>();
+
+    Task<String> task = new Task<>() {
+      @Override
+      protected String call() throws Exception {
+        GenerationListener listener = new GenerationListener() {
+          @Override
+          public void status(String message) {
+            updateMessage(message);
+          }
+
+          @Override
+          public void progress(long done, long total) {
+            if (total > 0) {
+              updateProgress(done, total);
+            }
+          }
+
+          @Override
+          public boolean isCancelled() {
+            Task<String> t = taskRef.get();
+            return t != null && t.isCancelled();
+          }
+
+          @Override
+          public void log(String message) {
+            LOGGER.log(Level.INFO, message);
+          }
+        };
+
+        StringBuilder sb = new StringBuilder();
+        int totaal = regels.size();
+        int klaar = 0;
+
+        for (ConfigEntry ce : regels) {
+          if (isCancelled()) {
+            break;
+          }
+          File templateFile = new File(ce.getTemplate());
+          if (!templateFile.isAbsolute()) {
+            templateFile = new File(templatesMap, ce.getTemplate());
+          }
+
+          updateMessage("⚙️ " + templateFile.getName());
+          try {
+            if (ce.isEenBestand()) {
+              File out = new File(outputRoot, ce.getOutput());
+              String result = GenerationService.generate(templateFile,
+                  excelFile, out, listener);
+              sb.append(ce.getOutput()).append(": ").append(result.length())
+                  .append(" tekens\n");
+            } else {
+              PerRowOptions opts = new PerRowOptions(outputRoot);
+              opts.subdirColumn = "Subdir";
+              opts.prefixColumn = "Prefix";
+              opts.extColumn = "NoExtensie";
+              opts.defaultExt = "html";
+              opts.allowEmptyExtension = true;
+              opts.exposeRowNumber = false;
+              int files = GenerationService
+                  .generatePerRow(templateFile, excelFile, opts, listener)
+                  .size();
+              sb.append(ce.getOutput()).append(": ").append(files)
+                  .append(" bestand(en)\n");
+            }
+          } catch (CancelledException e) {
+            break;
+          } catch (IOException e) {
+            sb.append(ce.getOutput()).append(": FOUT — ").append(e.getMessage())
+                .append("\n");
+            LOGGER.log(Level.WARNING,
+                "Fout bij " + ce.getTemplate() + ": " + e.getMessage(), e);
+          }
+          klaar++;
+          updateProgress(klaar, totaal);
+        }
+        return sb.toString();
       }
-      LOGGER.log(Level.INFO,
-          String.format("  %s → %s (%s)", templateFile.getAbsolutePath(),
-              ce.getOutput(), ce.isEenBestand() ? "één bestand" : "per rij"));
-    }
+    };
 
-    // TODO: verwerkingsservice aanroepen met:
-    // state.getExcelBestand(), state.getTemplatesMap(),
-    // state.getOutputMap(), state.getRegels()
+    taskRef.set(task);
 
-    statusLabel.setText("Verwerking " + nummer + " gereed.");
+    task.setOnSucceeded(ev -> {
+      statusLabel.setText("Verwerking " + nummer + " gereed.");
+      LOGGER.log(Level.INFO, task.getValue());
+    });
+    task.setOnFailed(ev -> {
+      statusLabel.setText("Verwerking " + nummer + " mislukt.");
+      Throwable ex = task.getException();
+      LOGGER.log(Level.SEVERE, "Verwerking mislukt", ex);
+    });
+    task.setOnCancelled(
+        ev -> statusLabel.setText("Verwerking " + nummer + " geannuleerd."));
+
+    Thread t = new Thread(task, "verwerking-" + nummer);
+    t.setDaemon(true);
+    t.start();
   }
 
   private void toonFout(String msg) {
@@ -396,7 +472,7 @@ public class GuiLayout extends Application {
     ToggleGroup toggleGroup = new ToggleGroup();
     RadioMenuItem[] loglevelitems = new RadioMenuItem[c_levels.length];
 
-    ArrayList<String> ca_Levels = new ArrayList<String>();
+    ArrayList<String> ca_Levels = new ArrayList<>();
     for (il = 0; il < c_levels.length; il++) {
       ca_Levels.add(c_levels[il]);
     }

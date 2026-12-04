@@ -3,15 +3,12 @@ package kwee.getmailconfig.main;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-import kwee.getmailconfig.gui.GenerationListener;
 import kwee.getmailconfig.gui.GenerationService;
+import kwee.getmailconfig.library.CancelledException;
+import kwee.getmailconfig.library.GenerationListener;
 import kwee.logger.MyLogger;
 
-/**
- * CLI-entrypoint: parse argumenten en roep {@link GenerationService} aan. Alle
- * logica zit in GenerationService; deze klasse regelt alleen de console-output
- * en de exit-codes.
- */
+/** CLI-entrypoint: parse argumenten en roep {@link GenerationService} aan. */
 public final class CliRunner {
 
   private static final Logger LOGGER = MyLogger.getLogger();
@@ -28,12 +25,12 @@ public final class CliRunner {
 
       @Override
       public void progress(long done, long total) {
-        // CLI: geen progressbar; eventueel periodiek printen
+        // CLI: geen progressbar
       }
 
       @Override
       public boolean isCancelled() {
-        return false; // CLI kent geen annulering
+        return false;
       }
 
       @Override
@@ -54,7 +51,7 @@ public final class CliRunner {
       LOGGER.log(Level.INFO, "✅ Opgeslagen: " + opts.output.getAbsolutePath());
       LOGGER.log(Level.INFO, "📏 Grootte: " + result.length() + " tekens");
       return 0;
-    } catch (GenerationService.CancelledException ex) {
+    } catch (CancelledException ex) {
       LOGGER.log(Level.INFO, "⏹️ " + ex.getMessage());
       return 4;
     } catch (Exception ex) {

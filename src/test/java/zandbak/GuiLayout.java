@@ -24,8 +24,8 @@ import java.io.IOException;
 
 import kwee.getmailconfig.main.Main;
 import kwee.getmailconfig.main.UserSetting;
-import kwee.getmailconfig.gui.GenerationListener;
 import kwee.getmailconfig.gui.GenerationService;
+import kwee.getmailconfig.library.GenerationListener;
 import kwee.getmailconfig.library.MessageConstants;
 
 import kwee.library.ApplicationMessages;

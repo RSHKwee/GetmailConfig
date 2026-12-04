@@ -1,109 +1,172 @@
 package kwee.getmailconfig.library;
 
-import jakarta.mail.*;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.OutputStreamWriter;
+import java.io.Writer;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.Properties;
+
 import org.apache.velocity.Template;
 import org.apache.velocity.VelocityContext;
 import org.apache.velocity.app.VelocityEngine;
-import java.io.*;
-import java.util.*;
 
+import jakarta.mail.Folder;
+import jakarta.mail.MessagingException;
+import jakarta.mail.Store;
+
+/**
+ * Leest accounts uit Excel, haalt per account de IMAP-folderstructuur op en
+ * genereert op basis van een Velocity-template één samengevoegd bestand (en
+ * optioneel per account een {@code .tree}-bestand).
+ */
 public class AccountMigrator {
 
-  private String outputDirectory;
-  private List<Account> accounts;
+  private final List<Account> accounts;
 
-  public AccountMigrator(String excelPad) throws Exception {
-    Accounts acc = new Accounts(excelPad);
-    accounts = acc.readAccountsFromExcel();
+  public AccountMigrator(String excelPad) throws IOException {
+    this(new File(excelPad), GenerationListener.NONE);
   }
 
-  // Bestaande methode voor template processing
-  public void generateAccountFile(String templatePath, String a_templateName, String a_outputDirectory,
-      String a_OuputFile, boolean bSummaryOnly) throws Exception {
-    // Lees accounts uit Excel (jouw bestaande code)
-    Properties props = new Properties();
-    outputDirectory = a_outputDirectory;
+  public AccountMigrator(File excelFile, GenerationListener listener)
+      throws IOException {
+    Accounts acc = new Accounts(excelFile, listener);
+    this.accounts = acc.readAccountsFromExcel();
+  }
 
-    VelocityEngine velocityEngine = new VelocityEngine();
-    velocityEngine.init();
+  /**
+   * Genereert één samengevoegd bestand door de template per account te mergen.
+   *
+   * @param templatePath    map met de template
+   * @param templateName    bestandsnaam van de template
+   * @param outputDirectory map waarin output wordt geschreven
+   * @param outputFileName  naam van het samengevoegde output-bestand
+   * @param summaryOnly     als {@code true}: alleen het samengevoegde bestand,
+   *                        geen per-account {@code .tree}-bestanden
+   * @param listener        voortgangs-callback (mag {@code null} zijn)
+   */
+  public void generateAccountFile(String templatePath, String templateName,
+      String outputDirectory, String outputFileName, boolean summaryOnly,
+      GenerationListener listener) throws IOException {
 
-    props.setProperty("resource.loader", "file");
-    props.setProperty("file.resource.loader.path", templatePath);
-    velocityEngine = new VelocityEngine(props);
-    velocityEngine.init();
-
-//    String outputPath = "";
-    String outputPath = outputDirectory + File.separator + a_OuputFile;
-
-    try (Writer writer = new FileWriter(outputPath)) {
-      // Template template = velocityEngine.getTemplate("imap-folder-tree.vm");
-      Template template = velocityEngine.getTemplate(a_templateName);
-
-      for (Account account : accounts) {
-        try {
-          VelocityContext context = new VelocityContext();
-          context = generateIMAPFolderFile(account, a_templateName, velocityEngine, bSummaryOnly);
-          template.merge(context, writer);
-        } catch (Exception e) {
-          System.out.println("Exc" + e.getMessage());
-          e.printStackTrace();
-        }
-      }
-
+    if (listener == null) {
+      listener = GenerationListener.NONE;
     }
+
+    File outDir = new File(outputDirectory);
+    if (!outDir.exists() && !outDir.mkdirs()) {
+      throw new IOException("Kon output-map niet aanmaken: " + outDir);
+    }
+
+    VelocityEngine ve = buildVelocityEngine(templatePath);
+    Template template = ve.getTemplate(templateName, "UTF-8");
+    listener.log("Template geladen: " + templateName);
+
+    File combinedOutput = new File(outDir, outputFileName);
+    listener.status("💾 Schrijven naar " + combinedOutput.getAbsolutePath());
+
+    try (Writer writer = new OutputStreamWriter(
+        new FileOutputStream(combinedOutput), StandardCharsets.UTF_8)) {
+
+      long total = Math.max(1, accounts.size());
+      long done = 0;
+      for (Account account : accounts) {
+        if (listener.isCancelled()) {
+          throw new IOException(new CancelledException());
+        }
+        listener.status("⚙️ Account " + (done + 1) + " / " + accounts.size()
+            + ": " + account.getEmail());
+
+        VelocityContext context = buildContextForAccount(account, template,
+            outDir, summaryOnly, listener);
+        template.merge(context, writer);
+
+        done++;
+        listener.progress(done, total);
+      }
+    }
+
+    listener.status("✅ Klaar: " + combinedOutput.getAbsolutePath());
   }
 
-  // NIEUWE methode: Haal IMAP folders op en genereer .secret bestand
-  private VelocityContext generateIMAPFolderFile(Account account, String a_templateName, VelocityEngine velocityEngine,
-      boolean bSummaryOnly) throws Exception {
-    System.out.println("Verwerken: " + account.getEmail());
+  /** Backwards-compatible overload zonder listener. */
+  public void generateAccountFile(String templatePath, String templateName,
+      String outputDirectory, String outputFileName, boolean summaryOnly)
+      throws IOException {
+    generateAccountFile(templatePath, templateName, outputDirectory,
+        outputFileName, summaryOnly, GenerationListener.NONE);
+  }
+
+  private VelocityEngine buildVelocityEngine(String templatePath) {
+    Properties props = new Properties();
+    props.setProperty("resource.loaders", "file");
+    props.setProperty("resource.loader.file.path", templatePath);
+    VelocityEngine ve = new VelocityEngine(props);
+    ve.init();
+    return ve;
+  }
+
+  private VelocityContext buildContextForAccount(Account account,
+      Template template, File outDir, boolean summaryOnly,
+      GenerationListener listener) throws IOException {
+
+    listener.log("Verwerken: " + account.getEmail());
+    VelocityContext context = new VelocityContext();
 
     Store store = null;
-    VelocityContext context = new VelocityContext();
     try {
       store = MailStore.getMailStore(account);
-      store.connect(account.getImapHost(), account.getEmail(), account.getPassword());
+      store.connect(account.getImapHost(), account.getEmail(),
+          account.getPassword());
 
-      // Verzamel folder informatie
       List<FolderInfo> folders = new ArrayList<>();
       Folder rootFolder = store.getDefaultFolder();
-
       for (Folder folder : rootFolder.list()) {
         collectFolderInfo(folder, folders);
       }
 
-      // Velocity context voor template
       context.put("account", account);
       context.put("folders", folders);
       context.put("timestamp", new Date());
-      if (!bSummaryOnly) {
-        // Genereer .tree bestand
-        Template template = velocityEngine.getTemplate(a_templateName);
-        String outputPath = outputDirectory + File.separator + account.getImapHost() + " " + account.getEmail()
-            + ".tree";
 
-        try (Writer writer = new FileWriter(outputPath)) {
+      if (!summaryOnly) {
+        String treeName = account.getImapHost() + " " + account.getEmail()
+            + ".tree";
+        File treeFile = new File(outDir, treeName);
+        listener.log("  -> " + treeFile.getAbsolutePath() + " genereren");
+        try (Writer writer = new OutputStreamWriter(
+            new FileOutputStream(treeFile), StandardCharsets.UTF_8)) {
           template.merge(context, writer);
         }
-
-        System.out.println("  -> " + outputPath + " gegenereerd");
       }
+    } catch (Exception e) {
+      throw new IOException("IMAP-fout voor " + account.getEmail(), e);
     } finally {
-      store.close();
+      if (store != null) {
+        try {
+          store.close();
+        } catch (MessagingException e) {
+          listener.log("Waarschuwing: kon store niet sluiten voor "
+              + account.getEmail() + ": " + e.getMessage());
+        }
+      }
     }
     return context;
   }
 
-  private void collectFolderInfo(Folder folder, List<FolderInfo> folders) throws MessagingException {
+  private void collectFolderInfo(Folder folder, List<FolderInfo> folders)
+      throws MessagingException {
     boolean wasOpen = false;
     try {
-      // Alleen openen als het berichten kan bevatten
       if ((folder.getType() & Folder.HOLDS_MESSAGES) != 0) {
         wasOpen = folder.isOpen();
         if (!wasOpen) {
           folder.open(Folder.READ_ONLY);
         }
-
         FolderInfo info = new FolderInfo();
         info.setFullName(folder.getFullName());
         info.setTotalMessages(folder.getMessageCount());
@@ -111,12 +174,9 @@ public class AccountMigrator {
         info.setHasSubfolders(folder.list().length > 0);
         folders.add(info);
       }
-
-      // Recursief door submappen
       for (Folder sub : folder.list()) {
         collectFolderInfo(sub, folders);
       }
-
     } finally {
       if (!wasOpen && folder.isOpen()) {
         folder.close(false);
@@ -130,7 +190,6 @@ public class AccountMigrator {
     private int unreadMessages;
     private boolean hasSubfolders;
 
-    // getters/setters
     public String getFullName() {
       return fullName;
     }

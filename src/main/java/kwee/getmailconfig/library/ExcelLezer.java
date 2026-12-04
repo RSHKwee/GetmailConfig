@@ -1,9 +1,8 @@
 package kwee.getmailconfig.library;
 
-import java.io.FileInputStream;
+import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -13,131 +12,139 @@ import org.apache.poi.ss.usermodel.DateUtil;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
-import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.apache.poi.ss.usermodel.WorkbookFactory;
 
+/**
+ * Leest Excel-workbooks. Ondersteunt .xls en .xlsx, meerdere sheets, en
+ * optionele voortgang/annulering via een {@link GenerationListener}.
+ */
 public class ExcelLezer {
-  private Map<String, List<Map<String, String>>> excelWkbData;
-  private String firstSheet = "";
 
-  ExcelLezer(String excelPad) throws IOException {
-    excelWkbData = leesExcelBestand(excelPad);
+  private final Map<String, List<Map<String, String>>> excelWkbData;
+  private final String firstSheet;
+
+  public ExcelLezer(String excelPad) throws IOException {
+    this(new File(excelPad), GenerationListener.NONE);
   }
 
-  /**
-   * Content first sheet.
-   * 
-   * @return Sheet data
-   */
+  public ExcelLezer(File excelFile) throws IOException {
+    this(excelFile, GenerationListener.NONE);
+  }
+
+  public ExcelLezer(File excelFile, GenerationListener listener)
+      throws IOException {
+    if (listener == null) {
+      listener = GenerationListener.NONE;
+    }
+    try {
+      this.excelWkbData = leesExcelBestand(excelFile, listener);
+    } catch (CancelledException e) {
+      throw new IOException(e);
+    }
+    this.firstSheet = excelWkbData.isEmpty() ? ""
+        : excelWkbData.keySet().iterator().next();
+  }
+
   public List<Map<String, String>> getExcelData() {
-    List<Map<String, String>> excelData;
-    excelData = excelWkbData.get(firstSheet);
-    return excelData;
+    return excelWkbData.get(firstSheet);
   }
 
-  /**
-   * Get data for sheet with name a_Sheet
-   * 
-   * @param a_Sheet Sheet name
-   * @return Sheet data
-   */
   public List<Map<String, String>> getExcelData(String a_Sheet) {
-    List<Map<String, String>> excelData;
-    excelData = excelWkbData.get(a_Sheet);
-    return excelData;
+    return excelWkbData.get(a_Sheet);
   }
 
-  /**
-   * Excel Workbook data, per sheet the content.
-   * 
-   * @return Workbook data
-   */
   public Map<String, List<Map<String, String>>> getExcelWkbData() {
     return excelWkbData;
   }
 
-  /**
-   * Lees Excel bestand en converteer naar lijst van maps
-   */
-  private Map<String, List<Map<String, String>>> leesExcelBestand(String excelPad) throws IOException {
-    Map<String, List<Map<String, String>>> wkb = new LinkedHashMap<>();
+  public String getFirstSheetName() {
+    return firstSheet;
+  }
 
-    try (FileInputStream fis = new FileInputStream(excelPad); Workbook workbook = new XSSFWorkbook(fis)) {
+  private Map<String, List<Map<String, String>>> leesExcelBestand(
+      File excelFile, GenerationListener listener)
+      throws IOException, CancelledException {
+
+    Map<String, List<Map<String, String>>> wkb = new LinkedHashMap<>();
+    try (Workbook workbook = WorkbookFactory.create(excelFile)) {
       int aantalBladen = workbook.getNumberOfSheets();
       for (int ib = 0; ib < aantalBladen; ib++) {
-
-        List<Map<String, String>> resultaat = new ArrayList<>();
+        if (listener.isCancelled()) {
+          throw new CancelledException();
+        }
         Sheet sheet = workbook.getSheetAt(ib);
-        String sheetname = sheet.getSheetName();
-        Row headerRow = sheet.getRow(0);
-
-        if (ib == 0) {
-          firstSheet = sheetname;
-        }
-        if (headerRow == null) {
-          throw new IllegalArgumentException("Excel bestand heeft geen headers");
-        }
-
-        // Lees headers
-        List<String> headers = new ArrayList<>();
-        for (Cell cell : headerRow) {
-          headers.add(getCellWaardeAlsString(cell));
-        }
-
-        // Verwerk elke data rij
-        for (int i = 1; i <= sheet.getLastRowNum(); i++) {
-          Row rij = sheet.getRow(i);
-          if (rij == null) {
-            continue;
-          }
-
-          Map<String, String> rijData = new HashMap<>();
-          for (int j = 0; j < headers.size(); j++) {
-            Cell cel = rij.getCell(j);
-            String waarde = cel != null ? getCellWaardeAlsString(cel) : "";
-            rijData.put(headers.get(j), waarde);
-          }
-
-          resultaat.add(rijData);
-        }
-        wkb.put(sheetname, resultaat);
+        wkb.put(sheet.getSheetName(), leesSheet(sheet, listener));
       }
     }
     return wkb;
   }
 
-  /**
-   * Haal celwaarde op als string
-   */
+  private List<Map<String, String>> leesSheet(Sheet sheet,
+      GenerationListener listener) throws CancelledException {
+
+    List<Map<String, String>> resultaat = new ArrayList<>();
+    Row headerRow = sheet.getRow(0);
+    if (headerRow == null) {
+      throw new IllegalArgumentException(
+          "Excel sheet '" + sheet.getSheetName() + "' heeft geen headers");
+    }
+
+    List<String> headers = new ArrayList<>();
+    for (Cell cell : headerRow) {
+      headers.add(getCellWaardeAlsString(cell));
+    }
+
+    long total = Math.max(1, sheet.getLastRowNum());
+    long done = 0;
+    for (int i = 1; i <= sheet.getLastRowNum(); i++) {
+      if (listener.isCancelled()) {
+        throw new CancelledException();
+      }
+      Row rij = sheet.getRow(i);
+      if (rij == null) {
+        continue;
+      }
+      Map<String, String> rijData = new LinkedHashMap<>();
+      for (int j = 0; j < headers.size(); j++) {
+        Cell cel = rij.getCell(j, Row.MissingCellPolicy.CREATE_NULL_AS_BLANK);
+        rijData.put(headers.get(j), getCellWaardeAlsString(cel));
+      }
+      resultaat.add(rijData);
+
+      done++;
+      listener.progress(done, total);
+      if (done % 50 == 0) {
+        listener.status("📊 " + done + " / " + total + " rijen gelezen...");
+      }
+    }
+    return resultaat;
+  }
+
   private String getCellWaardeAlsString(Cell cel) {
     if (cel == null) {
       return "";
     }
-
-    switch (cel.getCellType()) {
-    case STRING:
-      return cel.getStringCellValue();
-    case NUMERIC:
+    return switch (cel.getCellType()) {
+    case STRING -> cel.getStringCellValue();
+    case NUMERIC -> {
       if (DateUtil.isCellDateFormatted(cel)) {
-        return cel.getDateCellValue().toString();
-      } else {
-        double getal = cel.getNumericCellValue();
-        if (getal == (long) getal) {
-          return String.valueOf((long) getal);
-        } else {
-          return String.valueOf(getal);
-        }
+        yield cel.getDateCellValue().toString();
       }
-    case BOOLEAN:
-      return String.valueOf(cel.getBooleanCellValue());
-    case FORMULA:
-      try {
-        return String.valueOf(cel.getNumericCellValue());
-      } catch (Exception e) {
-        return cel.getCellFormula();
+      double getal = cel.getNumericCellValue();
+      if (getal == (long) getal) {
+        yield String.valueOf((long) getal);
       }
-    default:
-      return "";
+      yield String.valueOf(getal);
     }
+    case BOOLEAN -> String.valueOf(cel.getBooleanCellValue());
+    case FORMULA -> {
+      try {
+        yield String.valueOf(cel.getNumericCellValue());
+      } catch (Exception e) {
+        yield cel.getCellFormula();
+      }
+    }
+    default -> "";
+    };
   }
-
 }

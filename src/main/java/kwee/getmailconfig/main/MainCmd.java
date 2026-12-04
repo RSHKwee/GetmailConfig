@@ -4,20 +4,18 @@ import java.io.File;
 import java.util.List;
 
 import kwee.getmailconfig.gui.GenerationService;
+import kwee.getmailconfig.gui.GenerationService.CombinedMode;
 import kwee.getmailconfig.gui.GenerationService.PerRowOptions;
 import kwee.getmailconfig.library.AccountMigrator;
-import kwee.getmailconfig.library.ExcelTemplateGenerator;
+import kwee.getmailconfig.library.CancelledException;
+import kwee.getmailconfig.library.GenerationListener;
 import kwee.getmailconfig.library.MailCheckAndClean;
 import kwee.getmailconfig.library.MailMover;
 
 public class MainCmd {
   public static UserSetting m_param = new UserSetting();
 
-  /**
-   * Main methode met voorbeeld
-   */
   public static void main(String[] args) {
-    // String rootdir = "./src/main/resources"; D:\Dev\LocalGit\GetmailConfig
     String rootdir = String.join(File.separator, "D:", "Dev", "LocalGit",
         "GetmailConfig");
     String templDir = rootdir + File.separator + "templates";
@@ -26,40 +24,49 @@ public class MainCmd {
         + String.join(File.separator, ".", "output_org");
 
     String dataXlsx = "GetmailData.xlsx";
-    String templateNaam = "mbsyncPassw.vm";
+    String templateNaam;
 
     boolean b_accountConfig = true;
     boolean b_aclConfig = true;
     boolean b_mailDirs = true;
     boolean b_mailMover = true;
     boolean b_mailCheck = true;
-
-    // Per rij een file
     boolean b_pwdConfig = true;
-
-    // Alles in één bestand
     boolean b_mbsyncConfig = true;
     boolean b_mbsyncTestConfig = true;
     boolean b_sslPwdConfig = true;
     boolean b_senderRelayConfig = true;
 
-    try {
-      // Voorbeeld parameters
-      String excelPad = dataDir + dataXlsx;
+    GenerationListener listener = GenerationListener.NONE;
+    String excelPad = dataDir + dataXlsx;
+    File excelFile = new File(excelPad);
+    File outDir = new File(outputDirectory);
 
-      String outputPrefix = "document";
-      if (b_accountConfig) {
-        AccountMigrator accountmig = new AccountMigrator(excelPad);
-        accountmig.generateAccountFile(templDir, "imap-folder-tree.vm",
-            outputDirectory, "summary.tree", false);
+    if (b_accountConfig) {
+      try {
+        AccountMigrator mig = new AccountMigrator(excelFile, listener);
+        mig.generateAccountFile(templDir, "imap-folder-tree.vm",
+            outputDirectory, "summary.tree", false, listener);
+      } catch (Exception e) {
+        System.err.println("Fout bij genereren: " + e.getMessage());
+        e.printStackTrace();
       }
-      if (b_aclConfig) {
-        AccountMigrator accountmig = new AccountMigrator(excelPad);
-        accountmig.generateAccountFile(templDir, "acl_dovecot.vm",
-            outputDirectory, "doveAdmAcl.sh", true);
+    }
+
+    if (b_aclConfig) {
+      try {
+        AccountMigrator mig = new AccountMigrator(excelFile, listener);
+        mig.generateAccountFile(templDir, "acl_dovecot.vm", outputDirectory,
+            "doveAdmAcl.sh", true, listener);
+      } catch (Exception e) {
+        System.err.println("Fout bij genereren: " + e.getMessage());
+        e.printStackTrace();
       }
-      if (b_pwdConfig) {
-        PerRowOptions opts = new PerRowOptions(new File(outputDirectory));
+    }
+
+    if (b_pwdConfig) {
+      try {
+        PerRowOptions opts = new PerRowOptions(outDir);
         opts.subdirColumn = "Subdir";
         opts.prefixColumn = "Prefix";
         opts.extColumn = "NoExtensie";
@@ -67,83 +74,111 @@ public class MainCmd {
         opts.allowEmptyExtension = true;
         opts.exposeRowNumber = false;
 
-        templDir = rootdir + File.separator + "templates" + File.separator
-            + "Mbsync" + File.separator + "mbsyncPassw.vm";
-
-        List<File> files = GenerationService.generatePerRow(new File(templDir),
-            new File(excelPad), opts, null);
-
+        File tmpl = new File(rootdir + File.separator + "templates"
+            + File.separator + "Mbsync" + File.separator + "mbsyncPassw.vm");
+        List<File> files = GenerationService.generatePerRow(tmpl, excelFile,
+            opts, listener);
         System.out.println(files);
+      } catch (Exception e) {
+        System.err.println("Fout bij genereren: " + e.getMessage());
+        e.printStackTrace();
       }
-      if (b_mbsyncConfig) {
-        // Gebruik de constructor met template pad
-        templDir = rootdir + File.separator + "templates" + File.separator
-            + "Mbsync";
-        templateNaam = "mbsync.vm";
+    }
 
-        ExcelTemplateGenerator generator = new ExcelTemplateGenerator(templDir);
-        outputPrefix = ".mbsyncrc";
-        generator.genereerBestand(excelPad, templateNaam, outputDirectory,
-            outputPrefix, "", false);
+    if (b_mbsyncConfig) {
+      try {
+        File tmpl = new File(rootdir + File.separator + "templates"
+            + File.separator + "Mbsync" + File.separator + "mbsync.vm");
+        PerRowOptions opts = new PerRowOptions(null);
+        opts.exposeColumnsAsVariables = true;
+        opts.legacyVariableNames = true;
+        GenerationService.generateCombinedPerRow(tmpl, excelFile,
+            new File(outDir, ".mbsyncrc"), opts, listener);
+      } catch (Exception e) {
+        System.err.println("Fout bij genereren: " + e.getMessage());
+        e.printStackTrace();
       }
-      if (b_mbsyncTestConfig) {
-        // Gebruik de constructor met template pad
-        templDir = rootdir + File.separator + "templates" + File.separator
-            + "Mbsync";
-        templateNaam = "mbsyncTest.vm";
+    }
 
-        ExcelTemplateGenerator generator = new ExcelTemplateGenerator(templDir);
-        outputPrefix = "test.mbsyncrc";
-        generator.genereerBestand(excelPad, templateNaam, outputDirectory,
-            outputPrefix, "", false);
+    if (b_mbsyncTestConfig) {
+      try {
+        File tmpl = new File(rootdir + File.separator + "templates"
+            + File.separator + "Mbsync" + File.separator + "mbsyncTest.vm");
+        PerRowOptions opts = new PerRowOptions(null);
+        opts.exposeColumnsAsVariables = true;
+        opts.legacyVariableNames = true;
+        GenerationService.generateCombinedPerRow(tmpl, excelFile,
+            new File(outDir, "test.mbsyncrc"), opts, listener);
+      } catch (Exception e) {
+        System.err.println("Fout bij genereren: " + e.getMessage());
+        e.printStackTrace();
       }
-      if (b_mailDirs) {
-        // Gebruik de constructor met template pad
-        templDir = rootdir + File.separator + "templates";
-        templateNaam = "maildirs.vm";
+    }
 
-        ExcelTemplateGenerator generator = new ExcelTemplateGenerator(templDir);
-        outputPrefix = "maildirs";
-        generator.genereerBestand(excelPad, templateNaam, outputDirectory,
-            outputPrefix, "sh", false);
+    if (b_mailDirs) {
+      try {
+        File tmpl = new File(rootdir + File.separator + "templates"
+            + File.separator + "maildirs.vm");
+        PerRowOptions opts = new PerRowOptions(null);
+        opts.exposeColumnsAsVariables = true;
+        opts.legacyVariableNames = true;
+        GenerationService.generateCombinedPerRow(tmpl, excelFile,
+            new File(outDir, "maildirs.sh"), opts, listener);
+      } catch (Exception e) {
+        System.err.println("Fout bij genereren: " + e.getMessage());
+        e.printStackTrace();
       }
-      if (b_sslPwdConfig) {
-        // Gebruik de constructor met template pad
-        templDir = rootdir + File.separator + "templates" + File.separator
-            + "smtp";
-        ExcelTemplateGenerator generator = new ExcelTemplateGenerator(templDir);
+    }
 
-        templateNaam = "sasl_passwd.vm";
-        outputPrefix = "sasl_passwd";
-        generator.genereerBestand(excelPad, templateNaam, outputDirectory,
-            outputPrefix, "", false);
+    if (b_sslPwdConfig) {
+      try {
+        File tmpl = new File(rootdir + File.separator + "templates"
+            + File.separator + "smtp" + File.separator + "sasl_passwd.vm");
+        PerRowOptions opts = new PerRowOptions(null);
+        opts.exposeColumnsAsVariables = true;
+        opts.legacyVariableNames = true;
+        GenerationService.generateCombinedPerRow(tmpl, excelFile,
+            new File(outDir, "sasl_passwd"), opts, listener);
+      } catch (Exception e) {
+        System.err.println("Fout bij genereren: " + e.getMessage());
+        e.printStackTrace();
       }
-      if (b_senderRelayConfig) {
-        // Gebruik de constructor met template pad
-        templDir = rootdir + File.separator + "templates" + File.separator
-            + "smtp";
-        ExcelTemplateGenerator generator = new ExcelTemplateGenerator(templDir);
-        templateNaam = "sender_relay.vm";
-        outputPrefix = "sender_relay";
-        generator.genereerBestand(excelPad, templateNaam, outputDirectory,
-            outputPrefix, "", false);
+    }
+
+    if (b_senderRelayConfig) {
+      try {
+        File tmpl = new File(rootdir + File.separator + "templates"
+            + File.separator + "smtp" + File.separator + "sender_relay.vm");
+        PerRowOptions opts = new PerRowOptions(null);
+        opts.exposeColumnsAsVariables = true;
+        opts.legacyVariableNames = true;
+        GenerationService.generateCombinedPerRow(tmpl, excelFile,
+            new File(outDir, "sender_relay"), opts, listener);
+      } catch (Exception e) {
+        System.err.println("Fout bij genereren: " + e.getMessage());
+        e.printStackTrace();
       }
-      if (b_mailMover) {
+    }
+
+    if (b_mailMover) {
+      try {
         MailMover mover = new MailMover(excelPad, false);
         mover.checkPorviders();
+      } catch (Exception e) {
+        System.err.println("Fout bij genereren: " + e.getMessage());
+        e.printStackTrace();
       }
-      if (b_mailCheck) {
+    }
+    if (b_mailCheck) {
+      try {
         MailCheckAndClean mailCheck = new MailCheckAndClean(excelPad);
         mailCheck.checkPorviders();
+      } catch (Exception e) {
+        System.err.println("Fout bij genereren: " + e.getMessage());
+        e.printStackTrace();
       }
-    } catch (
-
-    Exception e) {
-      System.err.println("Fout bij genereren: " + e.getMessage());
-      e.printStackTrace();
     }
+
     System.out.println("Klaar. ");
-
   }
-
 }
